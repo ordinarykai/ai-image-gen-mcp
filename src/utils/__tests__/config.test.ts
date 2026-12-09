@@ -8,9 +8,7 @@ describe('config', () => {
   beforeEach(() => {
     process.env = { ...originalEnv }
     delete process.env.IMAGE_PROVIDER
-    delete process.env.GEMINI_API_KEY
-    delete process.env.OPENAI_API_KEY
-    delete process.env.ARK_API_KEY
+    delete process.env.IMAGE_API_KEY
     delete process.env.IMAGE_OUTPUT_DIR
     delete process.env.IMAGE_QUALITY
     delete process.env.SKIP_PROMPT_ENHANCEMENT
@@ -105,12 +103,12 @@ describe('config', () => {
     })
 
     it.each([
-      ['gemini' as const, { geminiApiKey: '' }, 'GEMINI_API_KEY'],
-      ['gemini' as const, { geminiApiKey: ' \t\n ' }, 'GEMINI_API_KEY'],
-      ['openai' as const, { openaiApiKey: '' }, 'OPENAI_API_KEY'],
-      ['openai' as const, { openaiApiKey: ' \t\n ' }, 'OPENAI_API_KEY'],
-      ['seedream' as const, { arkApiKey: '' }, 'ARK_API_KEY'],
-      ['seedream' as const, { arkApiKey: ' \t\n ' }, 'ARK_API_KEY'],
+      ['gemini' as const, { geminiApiKey: '' }, 'IMAGE_API_KEY'],
+      ['gemini' as const, { geminiApiKey: ' \t\n ' }, 'IMAGE_API_KEY'],
+      ['openai' as const, { openaiApiKey: '' }, 'IMAGE_API_KEY'],
+      ['openai' as const, { openaiApiKey: ' \t\n ' }, 'IMAGE_API_KEY'],
+      ['seedream' as const, { arkApiKey: '' }, 'IMAGE_API_KEY'],
+      ['seedream' as const, { arkApiKey: ' \t\n ' }, 'IMAGE_API_KEY'],
     ])(
       'should guide the caller when %s credentials are missing',
       (provider, credentials, environmentVariable) => {
@@ -139,12 +137,12 @@ describe('config', () => {
       expect(result.success).toBe(true)
       if (result.success) {
         expect(result.data).toMatchObject({
-          imageProvider: 'gemini',
+          imageProvider: 'openai',
           geminiApiKey: '',
           openaiApiKey: '',
           arkApiKey: '',
-          imageOutputDir: './output',
-          imageQuality: 'fast',
+          imageOutputDir: './image',
+          imageQuality: 'balanced',
         })
       }
     })
@@ -160,14 +158,14 @@ describe('config', () => {
       }
     })
 
-    it('should fall back to ./output when IMAGE_OUTPUT_DIR is an empty string', () => {
+    it('should fall back to ./image when IMAGE_OUTPUT_DIR is an empty string', () => {
       process.env.IMAGE_OUTPUT_DIR = ''
 
       const result = getConfig()
 
       expect(result.success).toBe(true)
       if (result.success) {
-        expect(result.data.imageOutputDir).toBe('./output')
+        expect(result.data.imageOutputDir).toBe('./image')
       }
     })
 
@@ -214,9 +212,9 @@ describe('config', () => {
     })
 
     it.each([
-      ['GEMINI_API_KEY', 'geminiApiKey' as const],
-      ['OPENAI_API_KEY', 'openaiApiKey' as const],
-      ['ARK_API_KEY', 'arkApiKey' as const],
+      ['IMAGE_API_KEY', 'geminiApiKey' as const],
+      ['IMAGE_API_KEY', 'openaiApiKey' as const],
+      ['IMAGE_API_KEY', 'arkApiKey' as const],
     ])('should preserve %s exactly as configured', (environmentVariable, configKey) => {
       const credential = ' \ttest-api-key\n '
       process.env[environmentVariable] = credential

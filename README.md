@@ -12,8 +12,8 @@
 
 | 服务商 | 图片尺寸 | 输出格式 | 配置 |
 |---|---|---|---|
-| Gemini（默认） | 1K、2K、4K | 自动 | [获取密钥](https://aistudio.google.com/apikey)，设置 `IMAGE_API_KEY` |
-| OpenAI | 1K、2K、4K | PNG 或 JPEG | [获取密钥](https://platform.openai.com/api-keys)，设置 `IMAGE_PROVIDER=openai` 和 `IMAGE_API_KEY` |
+| Gemini | 1K、2K、4K | 自动 | [获取密钥](https://aistudio.google.com/apikey)，设置 `IMAGE_PROVIDER=gemini` 和 `IMAGE_API_KEY` |
+| OpenAI（默认） | 1K、2K、4K | PNG 或 JPEG | [获取密钥](https://platform.openai.com/api-keys)，设置 `IMAGE_API_KEY` |
 | BytePlus Seedream | 1K、2K | PNG 或 JPEG | [获取 AP 区域密钥](https://console.byteplus.com/ark/region:ark+ap-southeast-1/apikey)，设置 `IMAGE_PROVIDER=seedream` 和 `IMAGE_API_KEY` |
 
 仅 Gemini 支持 Google Search grounding。OpenAI 可能要求组织先完成验证。
@@ -29,9 +29,8 @@ args = ["-y", "mcp-image"]
 
 [mcp_servers.mcp-image.env]
 IMAGE_API_KEY = "你的图片 API 密钥"
-IMAGE_OUTPUT_DIR = "/图片输出目录的绝对路径"
-# 使用 OpenAI 或 Seedream 时取消注释并选择服务商
-# IMAGE_PROVIDER = "openai"
+# 使用 Gemini 或 Seedream 时取消注释并选择服务商
+# IMAGE_PROVIDER = "gemini"
 ```
 
 ### Cursor
@@ -45,25 +44,24 @@ IMAGE_OUTPUT_DIR = "/图片输出目录的绝对路径"
       "command": "npx",
       "args": ["-y", "mcp-image"],
       "env": {
-        "IMAGE_API_KEY": "你的图片 API 密钥",
-        "IMAGE_OUTPUT_DIR": "/图片输出目录的绝对路径"
+        "IMAGE_API_KEY": "你的图片 API 密钥"
       }
     }
   }
 }
 ```
 
-使用 OpenAI 或 Seedream 时，在 `env` 中设置 `IMAGE_PROVIDER` 为 `openai` 或 `seedream`。
+使用 Gemini 或 Seedream 时，在 `env` 中设置 `IMAGE_PROVIDER` 为 `gemini` 或 `seedream`。
 
 ### Claude Code
 
 在项目目录运行：
 
 ```bash
-claude mcp add mcp-image --env IMAGE_API_KEY=你的图片API密钥 --env IMAGE_OUTPUT_DIR=/图片输出目录的绝对路径 -- npx -y mcp-image
+claude mcp add mcp-image --env IMAGE_API_KEY=你的图片API密钥 -- npx -y mcp-image
 ```
 
-添加 `--scope user` 可在所有项目中使用。请勿将 API 密钥提交到版本控制。建议将 `IMAGE_OUTPUT_DIR` 设置为绝对路径。省略时，图片保存至相对于客户端工作目录的 `./output`。
+添加 `--scope user` 可在所有项目中使用。请勿将 API 密钥提交到版本控制。省略 `IMAGE_OUTPUT_DIR` 时，图片保存到 MCP 进程工作目录下的 `image`。当客户端以会话工程为工作目录启动服务时，该路径就是工程根目录下的 `image`。
 
 配置后重启 MCP 客户端，并向助手描述要生成或编辑的图片，例如：
 
@@ -77,10 +75,10 @@ claude mcp add mcp-image --env IMAGE_API_KEY=你的图片API密钥 --env IMAGE_O
 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
-| `IMAGE_PROVIDER` | `gemini` | 服务商：`gemini`、`openai` 或 `seedream` |
+| `IMAGE_PROVIDER` | `openai` | 服务商：`gemini`、`openai` 或 `seedream` |
 | `IMAGE_API_KEY` | 无 | 当前所选图片服务商的密钥 |
-| `IMAGE_OUTPUT_DIR` | `./output` | 生成图片的保存目录 |
-| `IMAGE_QUALITY` | `fast` | 质量预设：`fast`、`balanced` 或 `quality` |
+| `IMAGE_OUTPUT_DIR` | `./image` | 生成图片的保存目录 |
+| `IMAGE_QUALITY` | `balanced` | 质量预设：`fast`、`balanced` 或 `quality` |
 | `SKIP_PROMPT_ENHANCEMENT` | `false` | 设为 `true` 可关闭提示词优化 |
 
 更换服务商时需为该服务商设置对应的 `IMAGE_API_KEY`。请求中的 `provider` 参数优先于 `IMAGE_PROVIDER`。质量预设也可通过单次请求的 `quality` 参数覆盖。较高质量设置通常耗时更长，费用可能更高。

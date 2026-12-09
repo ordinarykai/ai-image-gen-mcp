@@ -5,7 +5,7 @@ import { SecurityError } from './errors.js'
 export class SecurityManager {
   private readonly allowedBasePaths = [
     process.cwd(),
-    path.resolve(process.env['IMAGE_OUTPUT_DIR'] || './output'),
+    path.resolve(process.env['IMAGE_OUTPUT_DIR'] || './image'),
     path.resolve('./temp'),
     path.resolve('./tmp'),
     '/tmp',

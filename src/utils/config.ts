@@ -32,8 +32,9 @@ function isImageQuality(value: string): value is ImageQuality {
 }
 
 const DEFAULT_CONFIG = {
-  imageProvider: 'gemini',
-  imageOutputDir: './output',
+  imageProvider: 'openai',
+  imageOutputDir: './image',
+  imageQuality: 'balanced',
 } as const
 
 function readEnv(name: string): string | undefined {
@@ -130,7 +131,7 @@ export function getConfig(): Result<Config, ConfigError> {
     arkApiKey: readEnv('IMAGE_API_KEY') || '',
     imageOutputDir: readEnv('IMAGE_OUTPUT_DIR') || DEFAULT_CONFIG.imageOutputDir,
     skipPromptEnhancement: readEnv('SKIP_PROMPT_ENHANCEMENT') === 'true',
-    imageQuality: readEnv('IMAGE_QUALITY') || 'fast',
+    imageQuality: readEnv('IMAGE_QUALITY') || DEFAULT_CONFIG.imageQuality,
   }
 
   return validateConfig(config)

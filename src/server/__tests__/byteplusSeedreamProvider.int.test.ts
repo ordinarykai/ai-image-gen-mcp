@@ -86,13 +86,11 @@ const FALLBACK_PNG_BYTES = Buffer.from([
   0x47, 0x45, 0x4d, 0x49, 0x4e, 0x49,
 ])
 const TRACKED_ENV = [
-  'ARK_API_KEY',
-  'GEMINI_API_KEY',
+  'IMAGE_API_KEY',
   'IMAGE_OUTPUT_DIR',
   'IMAGE_PROVIDER',
   'IMAGE_QUALITY',
   'NODE_ENV',
-  'OPENAI_API_KEY',
   'SKIP_PROMPT_ENHANCEMENT',
 ] as const
 
@@ -203,9 +201,7 @@ function configureSeedream(
   } = {}
 ): void {
   process.env.IMAGE_PROVIDER = 'seedream'
-  process.env.ARK_API_KEY = ARK_DUMMY_KEY
-  process.env.GEMINI_API_KEY = 'gemini-dummy-integration-key'
-  process.env.OPENAI_API_KEY = 'openai-dummy-integration-key'
+  process.env.IMAGE_API_KEY = ARK_DUMMY_KEY
   process.env.IMAGE_OUTPUT_DIR = outputDirectory
   process.env.IMAGE_QUALITY = options.imageQuality ?? 'fast'
   process.env.SKIP_PROMPT_ENHANCEMENT = String(options.skipPromptEnhancement ?? false)
@@ -852,7 +848,7 @@ describe('BytePlus Seedream integration', () => {
         skipPromptEnhancement: row.skipPromptEnhancement,
       })
       if (row.deleteArkApiKey) {
-        delete process.env.ARK_API_KEY
+        delete process.env.IMAGE_API_KEY
       }
 
       arrangeFailureTransport(row, { responseSentinel, imageSentinel })

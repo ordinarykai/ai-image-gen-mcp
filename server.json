@@ -21,7 +21,7 @@
       "environmentVariables": [
         {
           "name": "IMAGE_PROVIDER",
-          "description": "Image provider to use: 'gemini' (default), 'openai', or 'seedream'",
+          "description": "Image provider to use: 'openai' (default), 'gemini', or 'seedream'",
           "isRequired": false,
           "format": "string",
           "isSecret": false
@@ -35,14 +35,14 @@
         },
         {
           "name": "IMAGE_OUTPUT_DIR",
-          "description": "Absolute or working-directory-relative path where generated images will be saved (defaults to ./output)",
+          "description": "Absolute or working-directory-relative path where generated images will be saved (defaults to ./image)",
           "isRequired": false,
           "format": "string",
           "isSecret": false
         },
         {
           "name": "IMAGE_QUALITY",
-          "description": "Default quality preset: 'fast' (default), 'balanced', or 'quality'",
+          "description": "Default quality preset: 'balanced' (default), 'fast', or 'quality'",
           "isRequired": false,
           "format": "string",
           "isSecret": false

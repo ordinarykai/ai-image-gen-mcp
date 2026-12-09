@@ -66,7 +66,7 @@ const PACKAGE_VERSION = readPackageVersion()
 const DEFAULT_CONFIG: MCPServerConfig = {
   name: 'mcp-image-server',
   version: PACKAGE_VERSION,
-  defaultOutputDir: './output',
+  defaultOutputDir: './image',
 }
 
 interface ProviderClients {

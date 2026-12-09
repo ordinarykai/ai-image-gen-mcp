@@ -119,10 +119,8 @@ describe('MCP Server', () => {
     await mkdir(resolve('tmp'), { recursive: true })
     outputDir = await mkdtemp(resolve('tmp/mcp-server-'))
     vi.stubEnv('IMAGE_OUTPUT_DIR', outputDir)
-    vi.stubEnv('IMAGE_PROVIDER', undefined)
-    vi.stubEnv('GEMINI_API_KEY', 'test-api-key-unit-tests')
-    vi.stubEnv('OPENAI_API_KEY', undefined)
-    vi.stubEnv('ARK_API_KEY', undefined)
+    vi.stubEnv('IMAGE_PROVIDER', 'gemini')
+    vi.stubEnv('IMAGE_API_KEY', 'test-api-key-unit-tests')
     // The Gemini text client is real; keep enhancement off unless a test needs it.
     vi.stubEnv('SKIP_PROMPT_ENHANCEMENT', 'true')
   })
@@ -264,8 +262,8 @@ describe('MCP Server', () => {
 
   it('should route image generation through OpenAI provider when configured', async () => {
     vi.stubEnv('IMAGE_PROVIDER', 'openai')
-    vi.stubEnv('GEMINI_API_KEY', undefined)
-    vi.stubEnv('OPENAI_API_KEY', 'test-openai-api-key-unit-tests')
+    vi.stubEnv('IMAGE_API_KEY', undefined)
+    vi.stubEnv('IMAGE_API_KEY', 'test-openai-api-key-unit-tests')
     vi.stubEnv('SKIP_PROMPT_ENHANCEMENT', 'false')
     const mcpServer = createMCPServer()
 
@@ -289,7 +287,7 @@ describe('MCP Server', () => {
   })
 
   it('should keep per-provider clients when calls alternate between providers', async () => {
-    vi.stubEnv('OPENAI_API_KEY', 'test-openai-api-key-unit-tests')
+    vi.stubEnv('IMAGE_API_KEY', 'test-openai-api-key-unit-tests')
     const mcpServer = createMCPServer()
 
     const results: Awaited<ReturnType<typeof mcpServer.callTool>>[] = []
@@ -322,12 +320,12 @@ describe('MCP Server', () => {
       route: 'built-in default provider',
       requestProvider: undefined,
       configuredDefault: undefined,
-      expectedProvider: 'gemini',
+      expectedProvider: 'openai',
     },
   ])(
     'should guide the caller to configure credentials for the $route',
     async ({ requestProvider, configuredDefault, expectedProvider }) => {
-      vi.stubEnv('GEMINI_API_KEY', undefined)
+      vi.stubEnv('IMAGE_API_KEY', undefined)
       vi.stubEnv('IMAGE_PROVIDER', configuredDefault)
       const mcpServer = createMCPServer()
 
@@ -347,8 +345,8 @@ describe('MCP Server', () => {
 
   it('should pass JPEG preference from fileName to the selected provider', async () => {
     vi.stubEnv('IMAGE_PROVIDER', 'openai')
-    vi.stubEnv('GEMINI_API_KEY', undefined)
-    vi.stubEnv('OPENAI_API_KEY', 'test-openai-api-key-unit-tests')
+    vi.stubEnv('IMAGE_API_KEY', undefined)
+    vi.stubEnv('IMAGE_API_KEY', 'test-openai-api-key-unit-tests')
     const mcpServer = createMCPServer()
 
     const result = await mcpServer.callTool('generate_image', {
