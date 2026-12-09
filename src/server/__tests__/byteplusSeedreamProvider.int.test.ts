@@ -188,7 +188,7 @@ function createJsonResponse(payload: unknown, status = 200): Response {
 }
 
 async function createOutputDirectory(): Promise<string> {
-  const directory = await mkdtemp(join(tmpdir(), 'mcp-image-seedream-'))
+  const directory = await mkdtemp(join(tmpdir(), 'ai-image-gen-mcp-seedream-'))
   temporaryDirectories.add(directory)
   return directory
 }

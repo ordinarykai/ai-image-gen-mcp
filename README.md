@@ -1,6 +1,6 @@
-# MCP Image Generator 🍌
+# ai-image-gen-mcp
 
-通过 Codex、Cursor、Claude Code 或其他 MCP 客户端生成和编辑图片。mcp-image 会优化提示词，并调用 Gemini、OpenAI 或 BytePlus Seedream。生成的图片会保存在本地并返回给助手。
+通过 Codex、Cursor、Claude Code 或其他 MCP 客户端生成和编辑图片。ai-image-gen-mcp 会优化提示词，并调用 Gemini、OpenAI 或 BytePlus Seedream。生成的图片会保存在本地并返回给助手。
 
 ## 功能
 
@@ -18,16 +18,31 @@
 
 仅 Gemini 支持 Google Search grounding。OpenAI 可能要求组织先完成验证。
 
+### npm 启动
+
+发布后可使用 `npx -y ai-image-gen-mcp` 启动。在下面的客户端配置中，将命令设为 `npx`，参数设为 `["-y", "ai-image-gen-mcp"]`。
+
+### 从源码构建
+
+```bash
+git clone https://github.com/ordinarykai/ai-image-gen-mcp.git
+cd ai-image-gen-mcp
+pnpm install --frozen-lockfile
+pnpm run build
+```
+
+以下示例中的 `/absolute/path/to/ai-image-gen-mcp` 请替换为克隆目录的绝对路径。
+
 ### Codex
 
 在 `~/.codex/config.toml` 中添加：
 
 ```toml
-[mcp_servers.mcp-image]
-command = "npx"
-args = ["-y", "mcp-image"]
+[mcp_servers.ai-image-gen-mcp]
+command = "node"
+args = ["/absolute/path/to/ai-image-gen-mcp/dist/index.js"]
 
-[mcp_servers.mcp-image.env]
+[mcp_servers.ai-image-gen-mcp.env]
 IMAGE_API_KEY = "你的图片 API 密钥"
 # 使用 Gemini 或 Seedream 时取消注释并选择服务商
 # IMAGE_PROVIDER = "gemini"
@@ -40,9 +55,9 @@ IMAGE_API_KEY = "你的图片 API 密钥"
 ```json
 {
   "mcpServers": {
-    "mcp-image": {
-      "command": "npx",
-      "args": ["-y", "mcp-image"],
+    "ai-image-gen-mcp": {
+      "command": "node",
+      "args": ["/absolute/path/to/ai-image-gen-mcp/dist/index.js"],
       "env": {
         "IMAGE_API_KEY": "你的图片 API 密钥"
       }
@@ -58,7 +73,7 @@ IMAGE_API_KEY = "你的图片 API 密钥"
 在项目目录运行：
 
 ```bash
-claude mcp add mcp-image --env IMAGE_API_KEY=你的图片API密钥 -- npx -y mcp-image
+claude mcp add ai-image-gen-mcp --env IMAGE_API_KEY=你的图片API密钥 -- node "/absolute/path/to/ai-image-gen-mcp/dist/index.js"
 ```
 
 添加 `--scope user` 可在所有项目中使用。请勿将 API 密钥提交到版本控制。省略 `IMAGE_OUTPUT_DIR` 时，图片保存到 MCP 进程工作目录下的 `image`。当客户端以会话工程为工作目录启动服务时，该路径就是工程根目录下的 `image`。
@@ -68,8 +83,6 @@ claude mcp add mcp-image --env IMAGE_API_KEY=你的图片API密钥 -- npx -y mcp
 ```text
 生成一张陶瓷咖啡杯放在木桌上的产品照片。
 ```
-
-从本地代码运行时，执行 `pnpm install` 和 `pnpm run build`，然后配置客户端运行 `node /本地代码目录/dist/index.js`。
 
 ## 配置选项
 
@@ -112,14 +125,8 @@ claude mcp add mcp-image --env IMAGE_API_KEY=你的图片API密钥 -- npx -y mcp
 
 ## 图片生成提示词 Skill
 
-仓库包含可独立使用的 Agent Skill，用于指导具备图片生成能力的助手编写提示词。安装命令：
-
-```bash
-npx mcp-image skills install --path <技能目录>
-```
-
-例如 `~/.codex/skills`、`~/.cursor/skills` 或 `~/.claude/skills`。
+仓库包含可独立使用的 Agent Skill，用于指导具备图片生成能力的助手编写提示词。将仓库中的 `skills/image-generation` 目录复制到客户端的技能目录，例如 `~/.codex/skills`、`~/.cursor/skills` 或 `~/.claude/skills`。
 
 ## 许可证
 
-MIT 许可证，详见 [LICENSE](LICENSE)。问题反馈请前往 [GitHub Issues](https://github.com/ordinarykai/mcp-image/issues)。
+MIT 许可证，详见 [LICENSE](LICENSE)。问题反馈请前往 [GitHub Issues](https://github.com/ordinarykai/ai-image-gen-mcp/issues)。

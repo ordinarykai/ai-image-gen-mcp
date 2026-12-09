@@ -134,7 +134,7 @@ describe('MCP Server', () => {
   it('should report the package name and version', () => {
     const serverInfo = createMCPServer().getServerInfo()
 
-    expect(serverInfo.name).toBe('mcp-image-server')
+    expect(serverInfo.name).toBe('ai-image-gen-mcp-server')
     expect(serverInfo.version).toBe(packageVersion)
   })
 

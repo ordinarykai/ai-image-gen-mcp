@@ -1,13 +1,13 @@
 {
-  "name": "mcp-image",
-  "mcpName": "io.github.shinpr/mcp-image",
+  "name": "ai-image-gen-mcp",
+  "mcpName": "io.github.ordinarykai/ai-image-gen-mcp",
   "version": "0.20.1",
   "packageManager": "pnpm@11.24.0",
   "description": "MCP server for AI image generation",
   "type": "module",
   "main": "dist/index.js",
   "bin": {
-    "mcp-image": "dist/index.js"
+    "ai-image-gen-mcp": "dist/index.js"
   },
   "keywords": [
     "mcp",
@@ -33,7 +33,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/shinpr/mcp-image.git"
+    "url": "git+https://github.com/ordinarykai/ai-image-gen-mcp.git"
   },
   "files": [
     "dist/**/*",

@@ -14,8 +14,10 @@ if (args[0] === 'skills') {
     process.exit(0)
   }
 
-  console.error('Unknown skills subcommand. Usage: npx mcp-image skills install --path <path>')
-  console.error('Run "npx mcp-image skills install --help" for more information.')
+  console.error(
+    'Unknown skills subcommand. Usage: npx ai-image-gen-mcp skills install --path <path>'
+  )
+  console.error('Run "npx ai-image-gen-mcp skills install --help" for more information.')
   process.exit(1)
 } else {
   await import('./server-main.js')

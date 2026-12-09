@@ -64,7 +64,7 @@ function readPackageVersion(): string {
 const PACKAGE_VERSION = readPackageVersion()
 
 const DEFAULT_CONFIG: MCPServerConfig = {
-  name: 'mcp-image-server',
+  name: 'ai-image-gen-mcp-server',
   version: PACKAGE_VERSION,
   defaultOutputDir: './image',
 }

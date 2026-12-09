@@ -15,7 +15,7 @@ function printHelp() {
 Image Generation Skills Installer
 
 Usage:
-  npx mcp-image skills install --path <path>
+  npx ai-image-gen-mcp skills install --path <path>
 
 Options:
   --path <path>    Install skills to the specified directory.
@@ -24,9 +24,9 @@ Options:
   --help, -h       Show this help message
 
 Examples:
-  npx mcp-image skills install --path ~/.claude/skills
-  npx mcp-image skills install --path ./.claude/skills
-  npx mcp-image skills install --path /custom/path
+  npx ai-image-gen-mcp skills install --path ~/.claude/skills
+  npx ai-image-gen-mcp skills install --path ./.claude/skills
+  npx ai-image-gen-mcp skills install --path /custom/path
 `)
 }
 
@@ -95,7 +95,7 @@ export function run(args) {
 
   if (!options.path) {
     console.error('Error: --path is required')
-    console.error('Run "npx mcp-image skills install --help" for usage information.')
+    console.error('Run "npx ai-image-gen-mcp skills install --help" for usage information.')
     process.exit(1)
   }
 

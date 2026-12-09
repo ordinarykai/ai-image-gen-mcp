@@ -1,11 +1,11 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.shinpr/mcp-image",
+  "name": "io.github.ordinarykai/ai-image-gen-mcp",
   "description": "AI image generation and editing with prompt optimization and quality presets",
   "vendor": "Shinsuke Kagawa",
   "license": "MIT",
   "repository": {
-    "url": "https://github.com/shinpr/mcp-image",
+    "url": "https://github.com/ordinarykai/ai-image-gen-mcp",
     "source": "github"
   },
   "version": "0.20.1",
@@ -13,7 +13,7 @@
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
-      "identifier": "mcp-image",
+      "identifier": "ai-image-gen-mcp",
       "version": "0.20.1",
       "transport": {
         "type": "stdio"
@@ -98,6 +98,6 @@
     "agent-skills",
     "skills"
   ],
-  "homepage": "https://github.com/shinpr/mcp-image",
-  "documentation": "https://github.com/shinpr/mcp-image#readme"
+  "homepage": "https://github.com/ordinarykai/ai-image-gen-mcp",
+  "documentation": "https://github.com/ordinarykai/ai-image-gen-mcp#readme"
 }
