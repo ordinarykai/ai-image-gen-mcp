@@ -171,6 +171,7 @@ describe('request and output boundaries', () => {
     outputDir = await mkdtemp(resolve('tmp/request-boundaries-'))
     vi.stubEnv('IMAGE_OUTPUT_DIR', outputDir)
     vi.stubEnv('IMAGE_PROVIDER', 'openai')
+    vi.stubEnv('IMAGE_API_BASE_URL', undefined)
     vi.stubEnv('IMAGE_QUALITY', 'fast')
     vi.stubEnv('IMAGE_API_KEY', 'test-gemini-key')
     vi.stubEnv('IMAGE_API_KEY', 'test-openai-key')
@@ -242,6 +243,60 @@ describe('request and output boundaries', () => {
   }
 
   const PROVIDERS = ['gemini', 'openai', 'seedream'] as const
+
+  it.each([
+    [
+      'gemini',
+      'v1beta/models/gemini-3.8-flash:generateContent',
+      /^v1beta\/models\/[^/]+:generateContent$/,
+    ],
+    ['openai', 'responses', /^images\/generations$/],
+    ['seedream', 'responses', /^images\/generations$/],
+  ] as const)(
+    'uses the configured %s base URL for text and image requests',
+    async (provider, textPath, imagePath) => {
+      const baseUrl = 'https://relay.example.test/gateway'
+      vi.stubEnv('IMAGE_PROVIDER', provider)
+      vi.stubEnv('IMAGE_API_BASE_URL', ` ${baseUrl}/ `)
+      vi.stubEnv('SKIP_PROMPT_ENHANCEMENT', 'false')
+      const apiCalls = serveProvider(provider, textResponse)
+
+      const result = await client.callTool({
+        name: 'generate_image',
+        arguments: { prompt: 'generate an image' },
+      })
+
+      expect(result.isError).toBe(false)
+      const urls = apiCalls().map(([url]) => new URL(String(url)))
+      expect(urls).toHaveLength(2)
+      const textUrl = expectDefined(urls[0], 'text request URL')
+      const imageUrl = expectDefined(urls[1], 'image request URL')
+      expect(`${textUrl.origin}${textUrl.pathname}`).toBe(`${baseUrl}/${textPath}`)
+      expect(imageUrl.origin).toBe('https://relay.example.test')
+      expect(imageUrl.pathname).toMatch(/^\/gateway\//)
+      expect(imageUrl.pathname.slice('/gateway/'.length)).toMatch(imagePath)
+    }
+  )
+
+  it('keeps a provider override on that provider’s own endpoint', async () => {
+    vi.stubEnv('IMAGE_PROVIDER', 'gemini')
+    vi.stubEnv('IMAGE_API_BASE_URL', 'https://relay.example.test/gateway')
+    vi.stubEnv('OPENAI_BASE_URL', undefined)
+    vi.stubEnv('SKIP_PROMPT_ENHANCEMENT', 'false')
+    const apiCalls = serveProvider('openai', textResponse)
+
+    const result = await client.callTool({
+      name: 'generate_image',
+      arguments: { prompt: 'generate an image', provider: 'openai' },
+    })
+
+    expect(result.isError).toBe(false)
+    expect(apiCalls().map(([url]) => String(url))).toEqual([
+      'https://api.openai.com/v1/responses',
+      'https://api.openai.com/v1/images/generations',
+    ])
+  })
+
   const ENHANCED_MODES = [
     {
       mode: 'enhanced, two references',

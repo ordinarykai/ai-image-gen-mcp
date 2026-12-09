@@ -8,7 +8,7 @@ import type { ImageOutputFormat, ImageQuality } from '../types/mcp.js'
 import { ASPECT_RATIO_VALUES } from '../types/mcp.js'
 import type { Result } from '../types/result.js'
 import { Err, Ok } from '../types/result.js'
-import type { Config } from '../utils/config.js'
+import { type Config, getProviderBaseUrl } from '../utils/config.js'
 import { ImageAPIError, NetworkError } from '../utils/errors.js'
 import {
   getMimeTypeForOutputFormat,
@@ -304,7 +304,7 @@ export function createOpenAIImageClient(config: Config): Result<ImageClient, Ima
   try {
     const client = new OpenAI({
       apiKey: config.openaiApiKey,
-      baseURL: config.openaiBaseUrl,
+      baseURL: getProviderBaseUrl(config, 'openai'),
     })
     return Ok(new OpenAIImageClientImpl(client, config.imageQuality))
   } catch (error) {

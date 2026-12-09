@@ -5,7 +5,7 @@ import type {
 } from 'openai/resources/responses/responses'
 import type { Result } from '../types/result.js'
 import { Err, Ok } from '../types/result.js'
-import type { Config } from '../utils/config.js'
+import { type Config, getProviderBaseUrl } from '../utils/config.js'
 import { ImageAPIError, NetworkError } from '../utils/errors.js'
 import { extractStatusCode, isNetworkError } from './errorClassification.js'
 import {
@@ -34,7 +34,7 @@ class OpenAITextClientImpl implements TextClient {
   constructor(config: Config) {
     this.client = new OpenAI({
       apiKey: config.openaiApiKey,
-      baseURL: config.openaiBaseUrl,
+      baseURL: getProviderBaseUrl(config, 'openai'),
     })
   }
 

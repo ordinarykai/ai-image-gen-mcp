@@ -1,14 +1,13 @@
 import type { AspectRatio, ImageOutputFormat, ImageQuality, ImageSize } from '../types/mcp.js'
 import type { Result } from '../types/result.js'
 import { Err, Ok } from '../types/result.js'
-import type { Config } from '../utils/config.js'
+import { type Config, getProviderBaseUrl, MODELARK_BASE_URL } from '../utils/config.js'
 import { ImageAPIError, NetworkError } from '../utils/errors.js'
 import { getMimeTypeForOutputFormat, matchesImageDataMimeType } from '../utils/mimeUtils.js'
 import { isNetworkError } from './errorClassification.js'
 import type { GeneratedImageResult, ImageApiParams, ImageClient } from './imageClient.js'
 import { toBase64, validateInputImages } from './inputImages.js'
 
-const SEEDREAM_IMAGE_ENDPOINT = 'https://ark.ap-southeast.bytepluses.com/api/v3/images/generations'
 const SEEDREAM_IMAGE_TIMEOUT_MS = 300000
 const MAX_RESPONSE_BYTES = 48 * 1024 * 1024
 const MAX_DECODED_BYTES = 32 * 1024 * 1024
@@ -335,7 +334,8 @@ function parseImagePayload(
 class SeedreamImageClientImpl implements ImageClient {
   constructor(
     private readonly apiKey: string,
-    private readonly defaultQuality: ImageQuality
+    private readonly defaultQuality: ImageQuality,
+    private readonly endpoint: string
   ) {}
 
   async generateImage(
@@ -350,7 +350,7 @@ class SeedreamImageClientImpl implements ImageClient {
 
     try {
       const timeoutSignal = AbortSignal.timeout(SEEDREAM_IMAGE_TIMEOUT_MS)
-      const response = await fetch(SEEDREAM_IMAGE_ENDPOINT, {
+      const response = await fetch(this.endpoint, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${this.apiKey}`,
@@ -488,5 +488,7 @@ export function createSeedreamImageClient(config: Config): Result<ImageClient, I
     return capabilityResult
   }
 
-  return Ok(new SeedreamImageClientImpl(config.arkApiKey, config.imageQuality))
+  const baseUrl = getProviderBaseUrl(config, 'seedream') ?? MODELARK_BASE_URL
+  const endpoint = `${baseUrl.replace(/\/$/, '')}/images/generations`
+  return Ok(new SeedreamImageClientImpl(config.arkApiKey, config.imageQuality, endpoint))
 }

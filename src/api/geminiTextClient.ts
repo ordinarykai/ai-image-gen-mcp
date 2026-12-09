@@ -7,7 +7,7 @@ import { GeminiAPIError, NetworkError } from '../utils/errors.js'
 import { isNetworkError } from './errorClassification.js'
 import {
   buildGeminiContents,
-  GEMINI_API_VERSION,
+  getGeminiClientOptions,
   validateGeminiRequestSize,
 } from './geminiRequest.js'
 import { type GenerationConfig, MAX_TEXT_PROMPT_LENGTH, type TextClient } from './textClient.js'
@@ -39,10 +39,7 @@ class GeminiTextClientImpl implements GeminiTextClient {
   private readonly genai: GeminiAIInstance
 
   constructor(config: Config) {
-    this.genai = new GoogleGenAI({
-      apiKey: config.geminiApiKey,
-      apiVersion: GEMINI_API_VERSION,
-    })
+    this.genai = new GoogleGenAI(getGeminiClientOptions(config))
   }
 
   async generateText(

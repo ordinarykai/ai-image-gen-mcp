@@ -86,18 +86,26 @@ claude mcp add --env "IMAGE_API_KEY=你的图片API密钥" --transport stdio ai-
 
 ## 配置选项
 
-使用 OpenAI 兼容中转站时，选择 `openai`，将 `IMAGE_API_BASE_URL` 设为中转站的 API 基础地址，并将 `IMAGE_API_KEY` 设为中转站的密钥。中转站需要兼容所用的图片生成或编辑接口。提示词优化还需要 Responses API。中转站仅支持图片接口时，设置 `SKIP_PROMPT_ENHANCEMENT=true`。
+使用自定义端点时，把 `IMAGE_PROVIDER` 设为端点对应的服务商，把 `IMAGE_API_BASE_URL` 设为 API 基础地址，并使用该端点的 `IMAGE_API_KEY`。端点需要兼容所选服务商的协议和项目使用的模型。
+
+| 服务商 | 基础地址示例 | MCP 调用的接口 |
+|---|---|---|
+| `openai` | `https://relay.example.com/v1` | 图片生成使用 `/images/generations`，编辑使用 `/images/edits`，提示词优化使用 `/responses` |
+| `gemini` | `https://relay.example.com` | SDK 自动追加 `/v1beta/models/…:generateContent`，用于生成、编辑和提示词优化 |
+| `seedream` | `https://relay.example.com/api/v3` | 生成和编辑使用 `/images/generations`，提示词优化使用 `/responses` |
+
+端点仅提供图片功能时，设置 `SKIP_PROMPT_ENHANCEMENT=true`。
 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
 | `IMAGE_PROVIDER` | `openai` | 服务商，可选 `gemini`、`openai` 或 `seedream` |
 | `IMAGE_API_KEY` | 无 | 当前所选图片服务商的密钥 |
-| `IMAGE_API_BASE_URL` | OpenAI SDK 默认地址 | 仅在选用 `openai` 服务商时生效，可指向官方或兼容端点，例如 `https://relay.example.com/v1`。覆盖图片生成、编辑及提示词优化的基础地址。Gemini 和 Seedream 使用各自的端点 |
+| `IMAGE_API_BASE_URL` | 各服务商的默认地址 | 覆盖 `IMAGE_PROVIDER` 指定服务商的图片生成、编辑及提示词优化基础地址 |
 | `IMAGE_OUTPUT_DIR` | `./image` | 生成图片的保存目录，支持绝对路径或相对于 MCP 进程工作目录的路径 |
 | `IMAGE_QUALITY` | `balanced` | 质量预设，可选 `fast`、`balanced` 或 `quality` |
 | `SKIP_PROMPT_ENHANCEMENT` | `false` | 设为 `true` 可关闭提示词优化 |
 
-请求中的 `provider` 优先于 `IMAGE_PROVIDER`。同一 MCP 实例只读取一个 `IMAGE_API_KEY`，更换服务商时需配置对应的密钥。请求中的 `quality` 可覆盖 `IMAGE_QUALITY`，具体效果和费用取决于服务商。
+请求中的 `provider` 优先于 `IMAGE_PROVIDER`。切换到其他服务商的请求会使用该服务商的默认地址。同一 MCP 实例只读取一个 `IMAGE_API_KEY`，更换服务商时需配置对应的密钥。请求中的 `quality` 可覆盖 `IMAGE_QUALITY`，具体效果和费用取决于服务商。
 
 ## `generate_image` 参数
 

@@ -3,7 +3,7 @@ import type { ResponseCreateParamsNonStreaming } from 'openai/resources/response
 import type { ReferenceImage } from '../types/image.js'
 import type { Result } from '../types/result.js'
 import { Err, Ok } from '../types/result.js'
-import type { Config } from '../utils/config.js'
+import { type Config, getProviderBaseUrl, MODELARK_BASE_URL } from '../utils/config.js'
 import { ImageAPIError, NetworkError } from '../utils/errors.js'
 import { sanitizeText } from '../utils/logger.js'
 import { extractStatusCode, isNetworkError } from './errorClassification.js'
@@ -14,7 +14,6 @@ import {
 } from './openaiCompatibleText.js'
 import type { GenerationConfig, TextClient } from './textClient.js'
 
-const MODELARK_BASE_URL = 'https://ark.ap-southeast.bytepluses.com/api/v3'
 const SEEDREAM_TEXT_MODEL = 'seed-2-0-lite-260428'
 const DEFAULT_TEXT_TIMEOUT = 30000
 
@@ -32,7 +31,7 @@ class SeedreamTextClientImpl implements TextClient {
   constructor(config: Config) {
     this.client = new OpenAI({
       apiKey: config.arkApiKey,
-      baseURL: MODELARK_BASE_URL,
+      baseURL: getProviderBaseUrl(config, 'seedream') ?? MODELARK_BASE_URL,
     })
   }
 

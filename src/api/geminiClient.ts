@@ -10,7 +10,7 @@ import { extractStatusCode, isNetworkError } from './errorClassification.js'
 import { interpretGeminiImageResponse } from './geminiImageResponse.js'
 import {
   buildGeminiContents,
-  GEMINI_API_VERSION,
+  getGeminiClientOptions,
   validateGeminiRequestSize,
 } from './geminiRequest.js'
 import type {
@@ -188,10 +188,7 @@ class GeminiClientImpl implements ImageClient {
 
 export function createGeminiClient(config: Config): Result<ImageClient, GeminiAPIError> {
   try {
-    const genai: GeminiClientInstance = new GoogleGenAI({
-      apiKey: config.geminiApiKey,
-      apiVersion: GEMINI_API_VERSION,
-    })
+    const genai: GeminiClientInstance = new GoogleGenAI(getGeminiClientOptions(config))
     return Ok(new GeminiClientImpl(genai, config.imageQuality))
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : 'Unknown error'

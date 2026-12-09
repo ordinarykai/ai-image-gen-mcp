@@ -8,13 +8,13 @@
     "url": "https://github.com/ordinarykai/ai-image-gen-mcp",
     "source": "github"
   },
-  "version": "0.20.3",
+  "version": "0.21.0",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "ai-image-gen-mcp",
-      "version": "0.20.3",
+      "version": "0.21.0",
       "transport": {
         "type": "stdio"
       },
@@ -35,7 +35,7 @@
         },
         {
           "name": "IMAGE_API_BASE_URL",
-          "description": "Optional OpenAI-compatible API base URL, such as https://relay.example.com/v1",
+          "description": "Optional API base URL for the default image provider selected by IMAGE_PROVIDER, using the OpenAI, Gemini, or ModelArk protocol",
           "isRequired": false,
           "format": "string",
           "isSecret": false
