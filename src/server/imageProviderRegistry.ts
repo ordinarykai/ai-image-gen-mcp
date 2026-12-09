@@ -1,60 +1,67 @@
-import { createGeminiClient } from '../api/geminiClient.js'
-import { createGeminiTextClient } from '../api/geminiTextClient.js'
 import type { ImageApiParams, ImageClient } from '../api/imageClient.js'
 import { validateInputImages } from '../api/inputImages.js'
-import { createOpenAIImageClient, validateOpenAIOptions } from '../api/openaiImageClient.js'
-import { createOpenAITextClient } from '../api/openaiTextClient.js'
-import {
-  createSeedreamImageClient,
-  validateSeedreamCapabilities,
-} from '../api/seedreamImageClient.js'
-import { createSeedreamTextClient } from '../api/seedreamTextClient.js'
 import type { TextClient } from '../api/textClient.js'
 import type { ImageProvider } from '../types/mcp.js'
-import type { Result } from '../types/result.js'
+import { type Result, unwrapOrThrow } from '../types/result.js'
 import type { Config } from '../utils/config.js'
 
 type ImageOptions = Omit<ImageApiParams, 'prompt'>
 
-export interface ImageProviderDefinition {
-  readonly promptGeneration: Readonly<{
-    maxTokens: number
-  }>
-  createTextClient(config: Config): TextClient
-  createImageClient(config: Config): ImageClient
-  validateImageOptions?(options: ImageOptions, config: Config): void
+interface ImageAdapter {
+  createClient(config: Config): Result<ImageClient, Error>
+  validateOptions(options: ImageOptions, config: Config): Result<unknown, Error>
 }
 
-function unwrap<T, E extends Error>(result: Result<T, E>): T {
-  if (!result.success) {
-    throw result.error
-  }
-  return result.data
+export interface ImageProviderDefinition {
+  readonly maxPromptTokens: number
+  loadImageAdapter(): Promise<ImageAdapter>
+  createTextClient(config: Config): Promise<TextClient>
 }
 
 const IMAGE_PROVIDERS = {
   gemini: {
-    promptGeneration: { maxTokens: 2000 },
-    createTextClient: (config): TextClient => unwrap(createGeminiTextClient(config)),
-    createImageClient: (config): ImageClient => unwrap(createGeminiClient(config)),
-    validateImageOptions: (options): void => {
-      unwrap(validateInputImages('gemini', options.inputImages))
+    maxPromptTokens: 2000,
+    async loadImageAdapter(): Promise<ImageAdapter> {
+      const { createGeminiClient } = await import('../api/geminiClient.js')
+      return {
+        createClient: createGeminiClient,
+        validateOptions: (options): Result<void, Error> =>
+          validateInputImages('gemini', options.inputImages),
+      }
+    },
+    async createTextClient(config): Promise<TextClient> {
+      const { createGeminiTextClient } = await import('../api/geminiTextClient.js')
+      return unwrapOrThrow(createGeminiTextClient(config))
     },
   },
   openai: {
-    promptGeneration: { maxTokens: 1000 },
-    createTextClient: (config): TextClient => unwrap(createOpenAITextClient(config)),
-    createImageClient: (config): ImageClient => unwrap(createOpenAIImageClient(config)),
-    validateImageOptions: (options): void => {
-      unwrap(validateOpenAIOptions(options))
+    maxPromptTokens: 1000,
+    async loadImageAdapter(): Promise<ImageAdapter> {
+      const { createOpenAIImageClient, validateOpenAIOptions } = await import(
+        '../api/openaiImageClient.js'
+      )
+      return { createClient: createOpenAIImageClient, validateOptions: validateOpenAIOptions }
+    },
+    async createTextClient(config): Promise<TextClient> {
+      const { createOpenAITextClient } = await import('../api/openaiTextClient.js')
+      return unwrapOrThrow(createOpenAITextClient(config))
     },
   },
   seedream: {
-    promptGeneration: { maxTokens: 384 },
-    createTextClient: (config): TextClient => unwrap(createSeedreamTextClient(config)),
-    createImageClient: (config): ImageClient => unwrap(createSeedreamImageClient(config)),
-    validateImageOptions: (options, config): void => {
-      unwrap(validateSeedreamCapabilities(options, config.imageQuality))
+    maxPromptTokens: 384,
+    async loadImageAdapter(): Promise<ImageAdapter> {
+      const { createSeedreamImageClient, validateSeedreamCapabilities } = await import(
+        '../api/seedreamImageClient.js'
+      )
+      return {
+        createClient: createSeedreamImageClient,
+        validateOptions: (options, config): Result<void, Error> =>
+          validateSeedreamCapabilities(options, config.imageQuality),
+      }
+    },
+    async createTextClient(config): Promise<TextClient> {
+      const { createSeedreamTextClient } = await import('../api/seedreamTextClient.js')
+      return unwrapOrThrow(createSeedreamTextClient(config))
     },
   },
 } satisfies Record<ImageProvider, ImageProviderDefinition>

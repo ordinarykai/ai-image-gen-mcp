@@ -51,8 +51,6 @@ class GeminiClientImpl implements ImageClient {
       if (!inputResult.success) {
         return inputResult
       }
-      const requestContent = buildGeminiContents(params.prompt, params.inputImages)
-
       const effectiveQuality = params.quality ?? this.defaultQuality
 
       const thinkingLevel = THINKING_LEVEL_BY_QUALITY[effectiveQuality]
@@ -80,13 +78,13 @@ class GeminiClientImpl implements ImageClient {
         }),
       }
 
-      const sizeResult = validateGeminiRequestSize(requestContent, config)
+      const sizeResult = validateGeminiRequestSize(params.prompt, params.inputImages, config)
       if (!sizeResult.success) {
         return sizeResult
       }
       const rawResponse = await this.genai.models.generateContent({
         model: GEMINI_IMAGE_MODEL,
-        contents: requestContent,
+        contents: buildGeminiContents(params.prompt, params.inputImages),
         config,
       })
 

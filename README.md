@@ -8,7 +8,7 @@
 
 ## 快速开始
 
-需要 Node.js 22 或更高版本、支持 MCP 的客户端，以及所选服务商的 API 密钥。
+需要 Node.js 22.23.4 及更新的 22.x、24.22.1 及更新的 24.x，或 26.12.1 及更高版本。还需要支持 MCP 的客户端和所选服务商的 API 密钥。
 
 | 服务商 | 图片尺寸 | 输出格式 | 配置 |
 |---|---|---|---|
@@ -20,9 +20,11 @@
 
 ### npm 启动
 
-发布后可使用 `npx -y ai-image-gen-mcp` 启动。在下面的客户端配置中，将命令设为 `npx`，参数设为 `["-y", "ai-image-gen-mcp"]`。
+可使用 `npx -y ai-image-gen-mcp` 启动 npm 上的版本。在下面的客户端配置中，将命令设为 `npx`，参数设为 `["-y", "ai-image-gen-mcp"]`。
 
 ### 从源码构建
+
+源码构建使用 pnpm 11.24.0。
 
 ```bash
 git clone https://github.com/ordinarykai/ai-image-gen-mcp.git
@@ -129,6 +131,19 @@ claude mcp add ai-image-gen-mcp --env IMAGE_API_KEY=你的图片API密钥 -- nod
 
 ```sh
 npx skills add ordinarykai/skills --skill image-prompt-guide
+```
+
+## 开发与发布
+
+提交或发布前，在本地运行 `pnpm run check:all`。这个命令依次检查代码格式、未使用的代码和依赖，构建项目并运行测试。
+
+维护者发布新版本时，同步更新 `package.json` 的版本和 `server.json` 中的两处版本，再在干净的检出目录中运行以下命令检查并发布 npm 包。
+
+```sh
+pnpm install --frozen-lockfile
+pnpm run check:all
+npm pack --dry-run
+npm publish --access public
 ```
 
 ## 许可证

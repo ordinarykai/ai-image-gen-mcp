@@ -57,7 +57,8 @@ describe('SecurityManager', () => {
     })
 
     it('should allow path within temp directory', () => {
-      const tempPath = path.join('/tmp', 'test-image.png')
+      const root = path.parse(process.cwd()).root
+      const tempPath = path.join(root, 'tmp', 'test-image.png')
 
       const result = securityManager.sanitizeFilePath(tempPath)
 

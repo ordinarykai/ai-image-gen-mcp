@@ -1,7 +1,7 @@
 import type { ImageProvider } from './mcp.js'
 
 export interface ReferenceImage {
-  data: string
+  data: Buffer | string
   mimeType: string
 }
 

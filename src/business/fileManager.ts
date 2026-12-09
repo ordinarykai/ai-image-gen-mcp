@@ -1,5 +1,5 @@
-import { randomBytes } from 'node:crypto'
-import { constants as fsConstants, mkdirSync } from 'node:fs'
+import { randomBytes, randomUUID } from 'node:crypto'
+import { constants as fsConstants } from 'node:fs'
 import * as fs from 'node:fs/promises'
 import * as path from 'node:path'
 import { MAX_IMAGE_SIZE } from '../types/image.js'
@@ -15,6 +15,7 @@ import {
 
 const FILE_NAME_PREFIX = 'image' as const
 const RANDOM_BYTES_LENGTH = 4 as const
+const INPUT_IMAGE_READ_SIZE = 64 * 1024
 
 const ERROR_MESSAGES = {
   SAVE_FAILED: 'Failed to save image file',
@@ -73,10 +74,11 @@ export async function readInputImage(inputPath: string): Promise<InputImage> {
       throw createInputImageSizeError(stats.size)
     }
 
-    const boundedBuffer = Buffer.alloc(MAX_IMAGE_SIZE + 1)
+    // The extra byte detects growth beyond the size reported by stat or the limit.
+    let boundedBuffer = Buffer.alloc(stats.size + 1)
     let observedBytes = 0
-    while (observedBytes < boundedBuffer.length) {
-      const readLength = Math.min(64 * 1024, boundedBuffer.length - observedBytes)
+    for (;;) {
+      const readLength = Math.min(INPUT_IMAGE_READ_SIZE, boundedBuffer.length - observedBytes)
       const { bytesRead } = await fileHandle.read(boundedBuffer, observedBytes, readLength, null)
       if (bytesRead === 0) {
         break
@@ -85,6 +87,11 @@ export async function readInputImage(inputPath: string): Promise<InputImage> {
       observedBytes += bytesRead
       if (observedBytes > MAX_IMAGE_SIZE) {
         throw createInputImageSizeError(observedBytes)
+      }
+      if (observedBytes === boundedBuffer.length) {
+        const grownBuffer = Buffer.alloc(Math.min(boundedBuffer.length * 2, MAX_IMAGE_SIZE + 1))
+        boundedBuffer.copy(grownBuffer)
+        boundedBuffer = grownBuffer
       }
     }
 
@@ -97,9 +104,9 @@ export async function readInputImage(inputPath: string): Promise<InputImage> {
   }
 }
 
-function ensureDirectoryExists(dirPath: string): Result<void, FileOperationError> {
+async function ensureDirectoryExists(dirPath: string): Promise<Result<void, FileOperationError>> {
   try {
-    mkdirSync(dirPath, { recursive: true })
+    await fs.mkdir(dirPath, { recursive: true })
     return Ok(undefined)
   } catch (error) {
     return Err(
@@ -123,22 +130,36 @@ export async function saveImage(
 ): Promise<Result<string, FileOperationError>> {
   try {
     const directory = path.dirname(outputPath)
-    const dirResult = ensureDirectoryExists(directory)
+    const dirResult = await ensureDirectoryExists(directory)
     if (!dirResult.success) {
       return Err(dirResult.error)
     }
 
-    const fileHandle = await fs.open(
-      outputPath,
-      fsConstants.O_WRONLY |
-        fsConstants.O_CREAT |
-        fsConstants.O_TRUNC |
-        (typeof fsConstants.O_NOFOLLOW === 'number' ? fsConstants.O_NOFOLLOW : 0)
-    )
+    const existing = await fs.lstat(outputPath).catch((error: unknown) => {
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+        return undefined
+      }
+      throw error
+    })
+    if (existing?.isSymbolicLink()) {
+      return Err(
+        new FileOperationError(`${ERROR_MESSAGES.SAVE_FAILED}: Output path is a symbolic link`)
+      )
+    }
+
+    // Rename the directory entry so a newly introduced symlink cannot redirect the write.
+    const temporaryPath = path.join(directory, `.image-${randomUUID()}.tmp`)
+    const fileHandle = await fs.open(temporaryPath, 'wx')
     try {
-      await fileHandle.writeFile(imageData)
-    } finally {
-      await fileHandle.close()
+      try {
+        await fileHandle.writeFile(imageData)
+      } finally {
+        await fileHandle.close()
+      }
+      await fs.rename(temporaryPath, outputPath)
+    } catch (error) {
+      await fs.rm(temporaryPath, { force: true })
+      throw error
     }
     return Ok(outputPath)
   } catch (error) {

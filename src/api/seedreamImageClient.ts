@@ -6,7 +6,7 @@ import { ImageAPIError, NetworkError } from '../utils/errors.js'
 import { getMimeTypeForOutputFormat, matchesImageDataMimeType } from '../utils/mimeUtils.js'
 import { isNetworkError } from './errorClassification.js'
 import type { GeneratedImageResult, ImageApiParams, ImageClient } from './imageClient.js'
-import { validateInputImages } from './inputImages.js'
+import { toBase64, validateInputImages } from './inputImages.js'
 
 const SEEDREAM_IMAGE_ENDPOINT = 'https://ark.ap-southeast.bytepluses.com/api/v3/images/generations'
 const SEEDREAM_IMAGE_TIMEOUT_MS = 300000
@@ -180,10 +180,13 @@ function resolveCapabilities(
   if (!inputResult.success) {
     return capabilityError(inputResult.error.message)
   }
-  for (const [index, image] of (input.inputImages ?? []).entries()) {
-    if (typeof image.data !== 'string' || !isStrictBase64(image.data)) {
-      return capabilityError(`Input image ${index + 1}: invalid Seedream input image data`)
-    }
+  const invalidImageIndex = (input.inputImages ?? []).findIndex(({ data }) =>
+    Buffer.isBuffer(data) ? data.length === 0 : typeof data !== 'string' || !isStrictBase64(data)
+  )
+  if (invalidImageIndex >= 0) {
+    return capabilityError(
+      `Input image ${invalidImageIndex + 1}: invalid Seedream input image data`
+    )
   }
 
   return Ok({
@@ -211,7 +214,7 @@ function buildWireRequest(
   resolved: ResolvedCapabilities
 ): SeedreamImageWireRequest {
   const images = (params.inputImages ?? []).map(
-    ({ data, mimeType }) => `data:${mimeType};base64,${data}`
+    ({ data, mimeType }) => `data:${mimeType};base64,${toBase64(data)}`
   )
   const [firstImage] = images
   const base = {

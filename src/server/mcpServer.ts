@@ -11,10 +11,9 @@ import type { ImageApiParams, ImageClient } from '../api/imageClient.js'
 import { generateFileName, readInputImage, saveImage } from '../business/fileManager.js'
 import { validateGenerateImageParams } from '../business/inputValidator.js'
 import { buildErrorResponse, buildSuccessResponse } from '../business/responseBuilder.js'
-import {
-  createStructuredPromptGenerator,
-  type FeatureFlags,
-  type StructuredPromptGenerator,
+import type {
+  FeatureFlags,
+  StructuredPromptGenerator,
 } from '../business/structuredPromptGenerator.js'
 import { MAX_INPUT_IMAGES, type ReferenceImage } from '../types/image.js'
 import type {
@@ -67,11 +66,6 @@ const DEFAULT_CONFIG: MCPServerConfig = {
   name: 'ai-image-gen-mcp-server',
   version: PACKAGE_VERSION,
   defaultOutputDir: './image',
-}
-
-interface ProviderClients {
-  imageClient: ImageClient
-  structuredPromptGenerator: StructuredPromptGenerator | null
 }
 
 type ImageOptions = Omit<ImageApiParams, 'prompt'>
@@ -137,16 +131,14 @@ function resolveOutputFileName(
 }
 
 export class MCPServerImpl {
-  private config: MCPServerConfig
-  private server: Server | null = null
-  private logger: Logger
-  private securityManager: SecurityManager
-  private clientsByProvider = new Map<ImageProvider, ProviderClients>()
+  private readonly config: MCPServerConfig
+  private readonly logger = new Logger()
+  private readonly securityManager = new SecurityManager()
+  private readonly imageClients = new Map<ImageProvider, ImageClient>()
+  private readonly promptGenerators = new Map<ImageProvider, Promise<StructuredPromptGenerator>>()
 
   constructor(config: Partial<MCPServerConfig> = {}) {
     this.config = { ...DEFAULT_CONFIG, ...config }
-    this.logger = new Logger()
-    this.securityManager = new SecurityManager()
   }
 
   public getServerInfo(): { name: string; version: string } {
@@ -269,39 +261,29 @@ export class MCPServerImpl {
     }
   }
 
-  /**
-   * Initialize provider clients lazily, cached per provider so that requests
-   * alternating between providers do not reuse another provider's clients.
-   */
-  private getProviderClients(
+  private getPromptGenerator(
     config: Config,
     providerName: ImageProvider,
     provider: ImageProviderDefinition
-  ): ProviderClients {
-    const cached = this.clientsByProvider.get(providerName)
-    if (cached && (config.skipPromptEnhancement || cached.structuredPromptGenerator)) {
+  ): Promise<StructuredPromptGenerator> {
+    const cached = this.promptGenerators.get(providerName)
+    if (cached !== undefined) {
       return cached
     }
 
-    const structuredPromptGenerator = config.skipPromptEnhancement
-      ? null
-      : createStructuredPromptGenerator(
-          provider.createTextClient(config),
-          provider.promptGeneration.maxTokens
-        )
-
-    const clients: ProviderClients = {
-      imageClient: cached?.imageClient ?? provider.createImageClient(config),
-      structuredPromptGenerator,
-    }
-    this.clientsByProvider.set(providerName, clients)
-
-    this.logger.info('mcp-server', 'Image provider clients initialized', {
-      provider: providerName,
-      promptEnhancement: !config.skipPromptEnhancement,
-    })
-
-    return clients
+    const pending = Promise.all([
+      import('../business/structuredPromptGenerator.js'),
+      provider.createTextClient(config),
+    ])
+      .then(([{ createStructuredPromptGenerator }, client]) =>
+        createStructuredPromptGenerator(client, provider.maxPromptTokens)
+      )
+      .catch((error: unknown) => {
+        this.promptGenerators.delete(providerName)
+        throw error
+      })
+    this.promptGenerators.set(providerName, pending)
+    return pending
   }
 
   /**
@@ -378,13 +360,6 @@ export class MCPServerImpl {
 
     const providerName = params.provider ?? config.imageProvider
     unwrapOrThrow(validateProviderCredentials(config, providerName))
-    const provider = getImageProviderDefinition(providerName)
-
-    const { imageClient, structuredPromptGenerator } = this.getProviderClients(
-      config,
-      providerName,
-      provider
-    )
 
     const inputPaths = params.inputImagePaths ?? []
     if (inputPaths.length > MAX_INPUT_IMAGES[providerName]) {
@@ -397,8 +372,7 @@ export class MCPServerImpl {
     for (const [index, inputPath] of inputPaths.entries()) {
       signal?.throwIfAborted()
       try {
-        const image = await readInputImage(inputPath)
-        inputImages.push({ data: image.data.toString('base64'), mimeType: image.mimeType })
+        inputImages.push(await readInputImage(inputPath))
       } catch (error) {
         const readError = toError(error)
         readError.message = `Input image ${index + 1}: ${readError.message}`
@@ -407,20 +381,30 @@ export class MCPServerImpl {
     }
 
     const imageOptions = buildImageOptions(params, inputImages, preferredOutputFormat)
-
-    provider.validateImageOptions?.(imageOptions, config)
     signal?.throwIfAborted()
+    const provider = getImageProviderDefinition(providerName)
+    const adapter = await provider.loadImageAdapter()
+    signal?.throwIfAborted()
+    unwrapOrThrow(adapter.validateOptions(imageOptions, config))
 
+    let imageClient = this.imageClients.get(providerName)
+    if (!imageClient) {
+      imageClient = unwrapOrThrow(adapter.createClient(config))
+      this.imageClients.set(providerName, imageClient)
+    }
+
+    let imagePrompt: ImagePrompt
     if (config.skipPromptEnhancement) {
       this.logger.info('mcp-server', 'Prompt enhancement skipped (SKIP_PROMPT_ENHANCEMENT=true)')
+      imagePrompt = { prompt: params.prompt, contextMethod: 'skipped' }
+    } else {
+      const generator = await this.getPromptGenerator(config, providerName, provider)
+      signal?.throwIfAborted()
+      imagePrompt = await this.enhancePrompt(generator, params, {
+        inputImages,
+        ...(signal !== undefined && { signal }),
+      })
     }
-    const imagePrompt: ImagePrompt =
-      !config.skipPromptEnhancement && structuredPromptGenerator
-        ? await this.enhancePrompt(structuredPromptGenerator, params, {
-            inputImages,
-            ...(signal !== undefined && { signal }),
-          })
-        : { prompt: params.prompt, contextMethod: 'skipped' }
 
     const generationResult = await imageClient.generateImage({
       prompt: imagePrompt.prompt,
@@ -459,33 +443,17 @@ export class MCPServerImpl {
   }
 
   public initialize(): Server {
-    this.server = new Server(
-      {
-        name: this.config.name,
-        version: this.config.version,
+    const server = new Server(this.getServerInfo(), {
+      capabilities: {
+        tools: {},
       },
-      {
-        capabilities: {
-          tools: {},
-        },
-      }
-    )
+    })
 
-    this.setupHandlers()
-
-    return this.server
-  }
-
-  private setupHandlers(): void {
-    if (!this.server) {
-      throw new Error('Server not initialized')
-    }
-
-    this.server.setRequestHandler(ListToolsRequestSchema, async (): Promise<ListToolsResult> => {
+    server.setRequestHandler(ListToolsRequestSchema, async (): Promise<ListToolsResult> => {
       return this.getToolsList()
     })
 
-    this.server.setRequestHandler(
+    server.setRequestHandler(
       CallToolRequestSchema,
       async (request, { signal }): Promise<CallToolResult> => {
         const { name, arguments: args } = request.params
@@ -497,6 +465,7 @@ export class MCPServerImpl {
         return response
       }
     )
+    return server
   }
 }
 

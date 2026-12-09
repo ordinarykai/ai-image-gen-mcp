@@ -13,6 +13,7 @@ import {
   parseToolPayload,
   readPath,
 } from '../../tests/helpers/inspect'
+import { ImageAPIError } from '../../utils/errors.js'
 import { Logger } from '../../utils/logger.js'
 import { createMCPServer } from '../mcpServer'
 
@@ -301,6 +302,25 @@ describe('MCP Server', () => {
     // Initialized clients are cached per provider (byteplus-seedream-provider-design AC-13).
     expect(createGeminiClient).toHaveBeenCalledTimes(1)
     expect(createOpenAIImageClient).toHaveBeenCalledTimes(1)
+  })
+
+  it('shares concurrent prompt client initialization and retries after a failure', async () => {
+    vi.stubEnv('SKIP_PROMPT_ENHANCEMENT', 'false')
+    vi.mocked(createOpenAITextClient).mockReturnValueOnce({
+      success: false,
+      error: new ImageAPIError('Prompt client initialization failed'),
+    })
+    const mcpServer = createMCPServer()
+    const generate = (fileName: string): ReturnType<typeof mcpServer.callTool> =>
+      mcpServer.callTool('generate_image', { prompt: 'test prompt', provider: 'openai', fileName })
+
+    expect((await generate('failed.png')).isError).toBe(true)
+    const results = await Promise.all([generate('first.png'), generate('second.png')])
+
+    expect(results.map(({ isError }) => isError)).toEqual([false, false])
+    expect(createOpenAIImageClient).toHaveBeenCalledTimes(1)
+    expect(createOpenAITextClient).toHaveBeenCalledTimes(2)
+    expect((await readdir(outputDir)).sort()).toEqual(['first.png', 'second.png'])
   })
 
   it.each([

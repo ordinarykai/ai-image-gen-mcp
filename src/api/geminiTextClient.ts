@@ -59,9 +59,6 @@ class GeminiTextClientImpl implements GeminiTextClient {
       return validationResult
     }
 
-    const contents = mergedConfig.inputImages?.length
-      ? buildGeminiContents(prompt, mergedConfig.inputImages)
-      : prompt
     const requestConfig: GenerateContentConfig = {
       ...(mergedConfig.systemInstruction !== undefined && {
         systemInstruction: mergedConfig.systemInstruction,
@@ -69,14 +66,14 @@ class GeminiTextClientImpl implements GeminiTextClient {
       maxOutputTokens: mergedConfig.maxTokens || 8192,
       thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
     }
-    const sizeResult = validateGeminiRequestSize(
-      typeof contents === 'string' ? buildGeminiContents(contents) : contents,
-      requestConfig
-    )
+    const sizeResult = validateGeminiRequestSize(prompt, mergedConfig.inputImages, requestConfig)
     if (!sizeResult.success) {
       return sizeResult
     }
     try {
+      const contents = mergedConfig.inputImages?.length
+        ? buildGeminiContents(prompt, mergedConfig.inputImages)
+        : prompt
       const generatedText = await this.callGeminiAPI(contents, requestConfig, mergedConfig)
       return Ok(generatedText)
     } catch (error) {

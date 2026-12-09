@@ -1,11 +1,13 @@
 import OpenAI from 'openai'
 import type { ResponseCreateParamsNonStreaming } from 'openai/resources/responses/responses'
+import type { ReferenceImage } from '../types/image.js'
 import type { Result } from '../types/result.js'
 import { Err, Ok } from '../types/result.js'
 import type { Config } from '../utils/config.js'
 import { ImageAPIError, NetworkError } from '../utils/errors.js'
 import { sanitizeText } from '../utils/logger.js'
 import { extractStatusCode, isNetworkError } from './errorClassification.js'
+import { measureInlineImageRequest } from './inputImages.js'
 import {
   buildOpenAICompatibleInput,
   validateOpenAICompatiblePrompt,
@@ -43,17 +45,17 @@ class SeedreamTextClientImpl implements TextClient {
       return validationResult
     }
 
-    const request: SeedreamTextRequest = {
+    const buildRequest = (images?: ReferenceImage[]): SeedreamTextRequest => ({
       model: SEEDREAM_TEXT_MODEL,
-      input: buildOpenAICompatibleInput(prompt, config),
+      input: buildOpenAICompatibleInput(prompt, images),
       ...(config.systemInstruction && { instructions: config.systemInstruction }),
       max_output_tokens: config.maxTokens ?? 8192,
       temperature: config.temperature ?? 0.7,
       top_p: config.topP ?? 0.95,
       thinking: { type: 'disabled' },
-    }
+    })
 
-    if (Buffer.byteLength(JSON.stringify(request), 'utf8') > 64_000_000) {
+    if (measureInlineImageRequest(config.inputImages, buildRequest) > 64_000_000) {
       return Err(
         new ImageAPIError(
           'Seedream text request exceeds the 64 MB limit',
@@ -64,7 +66,7 @@ class SeedreamTextClientImpl implements TextClient {
 
     try {
       const timeoutSignal = AbortSignal.timeout(config.timeout ?? DEFAULT_TEXT_TIMEOUT)
-      const response = await this.client.responses.create(request, {
+      const response = await this.client.responses.create(buildRequest(config.inputImages), {
         signal: config.signal ? AbortSignal.any([config.signal, timeoutSignal]) : timeoutSignal,
       })
       const responseText = response.output_text

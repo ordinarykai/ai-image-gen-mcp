@@ -5,9 +5,11 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { describe, expect, it } from 'vitest'
 
 describe('package entry point', () => {
+  const projectRoot = fileURLToPath(new URL('../..', import.meta.url))
+
   it('directs the former skills installer to the standalone repository', () => {
     const result = spawnSync(process.execPath, ['dist/index.js', 'skills', 'install', '--help'], {
-      cwd: fileURLToPath(new URL('../..', import.meta.url)),
+      cwd: projectRoot,
       encoding: 'utf8',
       timeout: 5000,
     })
@@ -17,11 +19,25 @@ describe('package entry point', () => {
     expect(result.stderr).toContain('https://github.com/ordinarykai/skills')
   })
 
-  it('serves MCP over stdio when dist/index.js is executed directly', async () => {
-    const projectRoot = fileURLToPath(new URL('../..', import.meta.url))
+  it('serves MCP over stdio without loading provider SDKs before the first tool call', async () => {
+    const blockProviderImports = `
+      import { registerHooks } from 'node:module'
+      registerHooks({
+        resolve(specifier, context, nextResolve) {
+          if (specifier === 'openai' || specifier === '@google/genai') {
+            throw new Error('Provider SDK loaded before an image request: ' + specifier)
+          }
+          return nextResolve(specifier, context)
+        },
+      })
+    `
     const transport = new StdioClientTransport({
       command: process.execPath,
-      args: ['dist/index.js'],
+      args: [
+        '--import',
+        `data:text/javascript,${encodeURIComponent(blockProviderImports)}`,
+        'dist/index.js',
+      ],
       cwd: projectRoot,
       stderr: 'pipe',
     })

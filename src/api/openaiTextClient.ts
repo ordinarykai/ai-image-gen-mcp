@@ -55,7 +55,7 @@ class OpenAITextClientImpl implements TextClient {
       const response = await responses.create(
         {
           model: this.modelName,
-          input: buildOpenAICompatibleInput(prompt, config),
+          input: buildOpenAICompatibleInput(prompt, config.inputImages),
           ...(config.systemInstruction && { instructions: config.systemInstruction }),
           max_output_tokens: config.maxTokens ?? 8192,
           // temperature/top_p are rejected unless reasoning effort is 'none'

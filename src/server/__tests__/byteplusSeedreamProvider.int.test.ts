@@ -1,6 +1,7 @@
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest'
 import { parseJsonObject, recordOrEmpty } from '../../tests/helpers/inspect.js'
 import { createMCPServer } from '../mcpServer.js'
@@ -578,7 +579,7 @@ async function assertSavedPng(
   expect.soft(publicResponse).toEqual({
     type: 'resource',
     resource: {
-      uri: `file://${expectedPath}`,
+      uri: pathToFileURL(expectedPath).href,
       name: fileName,
       mimeType: 'image/png',
     },

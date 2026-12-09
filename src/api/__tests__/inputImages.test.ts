@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { validateInputImages } from '../inputImages.js'
+import type { ReferenceImage } from '../../types/image.js'
+import { measureInlineImageRequest, toBase64, validateInputImages } from '../inputImages.js'
 
 describe('reference image preflight', () => {
   it.each([
@@ -38,4 +39,21 @@ describe('reference image preflight', () => {
     expect(validateInputImages('openai', images).success).toBe(true)
     expect(validateInputImages('seedream', images).success).toBe(false)
   })
+})
+
+it('counts Base64 padding, JSON escaping, and UTF-8 bytes in inline requests', () => {
+  const images: ReferenceImage[] = [
+    { data: Buffer.from([1]), mimeType: 'image/png' },
+    { data: Buffer.from([2, 3]), mimeType: 'image/png' },
+    { data: Buffer.from([4, 5, 6]), mimeType: 'image/jpeg' },
+    { data: 'legacy "data"', mimeType: 'image/png' },
+  ]
+  const buildRequest = (references: ReferenceImage[]): { prompt: string; images: string[] } => ({
+    prompt: '画像\n"emoji 🎨"',
+    images: references.map(({ data, mimeType }) => `data:${mimeType};base64,${toBase64(data)}`),
+  })
+
+  expect(measureInlineImageRequest(images, buildRequest)).toBe(
+    Buffer.byteLength(JSON.stringify(buildRequest(images)), 'utf8')
+  )
 })

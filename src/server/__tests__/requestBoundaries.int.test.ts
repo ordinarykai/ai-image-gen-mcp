@@ -551,7 +551,7 @@ describe('request and output boundaries', () => {
   )
 
   it('returns a URI that resolves to the exact saved special-character filename', async () => {
-    const fileName = '画像 #1?50%.png'
+    const fileName = '画像 #1 50%.png'
     const result = await client.callTool({
       name: 'generate_image',
       arguments: { prompt: 'test', fileName },
@@ -592,15 +592,26 @@ describe('request and output boundaries', () => {
   })
 
   it('leaves a symlink target unchanged when saving a generated image', async () => {
-    const target = resolve(outputDir, 'original.txt')
+    const targetDir = resolve(outputDir, 'target')
+    const target = resolve(targetDir, 'original.txt')
+    await mkdir(targetDir)
     await writeFile(target, 'original content')
-    await symlink(target, resolve(outputDir, 'output.png'))
+    const useJunction = process.platform === 'win32'
+    await symlink(
+      useJunction ? targetDir : target,
+      resolve(outputDir, 'output.png'),
+      useJunction ? 'junction' : 'file'
+    )
     const result = await client.callTool({
       name: 'generate_image',
       arguments: { prompt: 'test', fileName: 'output.png' },
     })
     expect(result.isError).toBe(true)
+    expect(readPath(parseToolPayload(result), 'error', 'message')).toContain(
+      'Output path is a symbolic link'
+    )
     expect(await readFile(target, 'utf8')).toBe('original content')
+    expect((await readdir(outputDir)).sort()).toEqual(['output.png', 'target'])
   })
 
   it.each(['gemini', 'openai', 'seedream'] as const)(

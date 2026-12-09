@@ -117,13 +117,14 @@ describe('openaiImageClient', () => {
       const result = await clientResult.data.generateImage({
         prompt: 'Combine these images',
         inputImages: [
-          { data: PNG_BYTES.toString('base64'), mimeType: 'image/png' },
+          { data: PNG_BYTES, mimeType: 'image/png' },
           { data: JPEG_BYTES.toString('base64'), mimeType: 'image/jpeg' },
           { data: Buffer.from('webp-bytes').toString('base64'), mimeType: 'image/webp' },
         ],
       })
 
       expect(result.success).toBe(true)
+      expect(mockToFile.mock.calls[0]?.[0]).toBe(PNG_BYTES)
       expect(mockToFile.mock.calls).toEqual([
         [PNG_BYTES, 'input-1.png', { type: 'image/png' }],
         [JPEG_BYTES, 'input-2.jpg', { type: 'image/jpeg' }],

@@ -35,18 +35,31 @@ describe('FileManager', () => {
       const inputImage = await fileManager.readInputImage(inputPath)
 
       expect(inputImage).toEqual({ data: testImageData, mimeType: 'image/png' })
+      expect(inputImage.data.buffer.byteLength).toBe(testImageData.length + 1)
     })
 
     it('resolves symlinks before validating the target extension and MIME type', async () => {
-      const targetPath = path.join(testOutputDir, 'target.webp')
-      const symlinkPath = path.join(testOutputDir, 'input.png')
-      await fs.mkdir(testOutputDir, { recursive: true })
+      const targetDir = path.join(testOutputDir, 'target')
+      const targetPath = path.join(targetDir, 'target.webp')
+      const linkPath = path.join(testOutputDir, 'input.png')
+      await fs.mkdir(targetDir, { recursive: true })
       await fs.writeFile(targetPath, testImageData)
-      await fs.symlink(targetPath, symlinkPath)
 
-      const inputImage = await fileManager.readInputImage(symlinkPath)
+      // Directory junctions exercise real path resolution without Windows symlink privileges.
+      const useJunction = process.platform === 'win32'
+      await fs.symlink(
+        useJunction ? targetDir : targetPath,
+        linkPath,
+        useJunction ? 'junction' : 'file'
+      )
+      const inputPath = useJunction ? path.join(linkPath, 'target.webp') : linkPath
+      const inputImage = await fileManager.readInputImage(inputPath)
 
       expect(inputImage).toEqual({ data: testImageData, mimeType: 'image/webp' })
+      expect(inputFileSystem.open).toHaveBeenLastCalledWith(
+        await fs.realpath(targetPath),
+        expect.any(Number)
+      )
     })
 
     it.each([
@@ -103,7 +116,7 @@ describe('FileManager', () => {
       // Mock-boundary rationale: a real file cannot grow between stat and read deterministically,
       // so only the external file handle is simulated; path checks and bounded reading stay real.
       const growingHandle = {
-        stat: async () => ({ isFile: () => true, size: MAX_IMAGE_SIZE }),
+        stat: async () => ({ isFile: () => true, size: 12 }),
         read: async (buffer: Buffer, offset: number, length: number) => {
           const bytesRead = Math.min(length, MAX_IMAGE_SIZE + 1 - servedBytes)
           buffer.fill(0x63, offset, offset + bytesRead)

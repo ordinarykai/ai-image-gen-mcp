@@ -1,3 +1,5 @@
+import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { GeneratedImageResult } from '../../api/imageClient'
 import { FileOperationError, GeminiAPIError, InputValidationError } from '../../utils/errors'
@@ -20,7 +22,7 @@ describe('ResponseBuilder', () => {
 
     it('should create file URI structured content response when filePath is provided', () => {
       const generationResult = makeGenerationResult('image/png')
-      const testFilePath = '/path/to/generated-image.png'
+      const testFilePath = resolve('output', 'generated-image.png')
 
       const response = responseBuilder.buildSuccessResponse(generationResult, testFilePath, report)
 
@@ -30,7 +32,7 @@ describe('ResponseBuilder', () => {
 
       const contentData = JSON.parse(response.content[0].text)
       expect(contentData.type).toBe('resource')
-      expect(contentData.resource.uri).toBe('file:///path/to/generated-image.png')
+      expect(fileURLToPath(contentData.resource.uri)).toBe(testFilePath)
       expect(contentData.resource.name).toBe('generated-image.png')
       expect(contentData.resource.mimeType).toBe('image/png')
       expect(contentData.metadata).toEqual({
@@ -42,9 +44,9 @@ describe('ResponseBuilder', () => {
     })
 
     it.each([
-      ['image/jpeg', '/path/to/image.jpg', 'image/jpeg'],
-      ['', '/path/to/image.jpg', 'image/jpeg'],
-      ['image/tiff', '/path/to/image.tiff', 'image/png'],
+      ['image/jpeg', 'image.jpg', 'image/jpeg'],
+      ['', 'image.jpg', 'image/jpeg'],
+      ['image/tiff', 'image.tiff', 'image/png'],
     ])('resolves metadata MIME %s and path %s to %s', (metadataMime, filePath, expectedMime) => {
       const response = responseBuilder.buildSuccessResponse(
         makeGenerationResult(metadataMime),

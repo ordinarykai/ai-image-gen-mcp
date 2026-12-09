@@ -46,7 +46,8 @@ describe('geminiClient', () => {
     if (!client.success) {
       throw client.error
     }
-    const data = Buffer.alloc(8 * 1024 * 1024).toString('base64')
+    const data = Buffer.alloc(8 * 1024 * 1024)
+    const serialize = vi.spyOn(data, 'toJSON')
     const result = await client.data.generateImage({
       prompt: 'use both images',
       inputImages: [
@@ -59,6 +60,7 @@ describe('geminiClient', () => {
       expect(result.error.message).toContain('20 MB')
     }
     expect(mockGeminiClientInstance.models.generateContent).not.toHaveBeenCalled()
+    expect(serialize).not.toHaveBeenCalled()
   })
 
   describe('createGeminiClient', () => {

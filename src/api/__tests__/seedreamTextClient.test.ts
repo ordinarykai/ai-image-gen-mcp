@@ -130,7 +130,8 @@ describe('seedreamTextClient', () => {
   it('rejects Base64 request bodies above 64 MB before transport', async () => {
     const transport = vi.fn<typeof fetch>()
     vi.stubGlobal('fetch', transport)
-    const data = Buffer.alloc(10 * 1024 * 1024).toString('base64')
+    const data = Buffer.alloc(10 * 1024 * 1024)
+    const encode = vi.spyOn(data, 'toString')
     const result = await createClient().generateText('use all references', {
       inputImages: Array.from({ length: 5 }, () => ({ data, mimeType: 'image/png' })),
     })
@@ -139,6 +140,7 @@ describe('seedreamTextClient', () => {
       expect(result.error.message).toContain('64 MB')
     }
     expect(transport).not.toHaveBeenCalled()
+    expect(encode).not.toHaveBeenCalled()
   })
 
   it('preserves multimodal TextClient input without provider-native prompt fields', async () => {

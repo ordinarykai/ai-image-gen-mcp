@@ -234,7 +234,7 @@ class OpenAIImageClientImpl implements ImageClient {
       const mimeType = normalizeMimeType(image.mimeType)
       inputFiles.push(
         await toFile(
-          Buffer.from(image.data, 'base64'),
+          typeof image.data === 'string' ? Buffer.from(image.data, 'base64') : image.data,
           `input-${index + 1}.${mimeTypeToExtension(mimeType)}`,
           { type: mimeType }
         )
