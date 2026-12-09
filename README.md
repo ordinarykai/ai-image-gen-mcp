@@ -22,29 +22,19 @@
 
 ### Codex
 
-先在启动 Codex 的环境中设置 `IMAGE_API_KEY`，值为所选服务商的密钥。在 PowerShell 中，可为当前终端会话设置密钥，再从同一终端启动 Codex。
-
-```powershell
-$env:IMAGE_API_KEY = "你的图片 API 密钥"
-```
-
-在 Bash 或 Zsh 中使用 `export IMAGE_API_KEY="你的图片 API 密钥"`。从桌面快捷方式启动时，使用操作系统的用户环境变量，并在设置后完全退出并重新打开客户端。
-
-将以下配置添加到 `~/.codex/config.toml`。
+将以下配置添加到 `~/.codex/config.toml`，并将密钥占位值替换为所选服务商的密钥。
 
 ```toml
 [mcp_servers.ai-image-gen-mcp]
 command = "npx"
 args = ["-y", "ai-image-gen-mcp"]
 startup_timeout_sec = 60
-env_vars = ["IMAGE_API_KEY"]
 
-# 使用 Gemini 或 Seedream 时取消注释以下两行，并选择对应的服务商
-# [mcp_servers.ai-image-gen-mcp.env]
+[mcp_servers.ai-image-gen-mcp.env]
+IMAGE_API_KEY = "你的图片 API 密钥"
+# 使用 Gemini 或 Seedream 时取消注释以下行，并选择对应的服务商
 # IMAGE_PROVIDER = "gemini"
 ```
-
-`env_vars` 将 Codex 进程中的环境变量转发给 MCP 服务。已有配置如果在 `[mcp_servers.ai-image-gen-mcp.env]` 中填写了 `IMAGE_API_KEY`，迁移时删除该行。该表仍可用于 `IMAGE_PROVIDER` 或 `IMAGE_API_BASE_URL` 等配置。
 
 ### Cursor
 
