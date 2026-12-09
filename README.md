@@ -136,7 +136,7 @@ claude mcp add --env "IMAGE_API_KEY=你的图片API密钥" --transport stdio ai-
 
 ## 图片生成提示词 Skill
 
-可以安装 [image-prompt-guide](https://skills.sh/ordinarykai/skills/image-prompt-guide)，用于编写和优化图片生成与编辑的提示词。
+可以安装 [image-prompt-guide](https://github.com/ordinarykai/skills/blob/main/skills/image-prompt-guide/SKILL.md)，用于编写和优化图片生成与编辑的提示词。
 
 ```sh
 npx skills add ordinarykai/skills --skill image-prompt-guide
