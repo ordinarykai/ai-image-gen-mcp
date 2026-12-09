@@ -34,6 +34,13 @@
           "isSecret": true
         },
         {
+          "name": "IMAGE_API_BASE_URL",
+          "description": "Optional OpenAI-compatible API base URL, such as https://relay.example.com/v1",
+          "isRequired": false,
+          "format": "string",
+          "isSecret": false
+        },
+        {
           "name": "IMAGE_OUTPUT_DIR",
           "description": "Absolute or working-directory-relative path where generated images will be saved (defaults to ./image)",
           "isRequired": false,

@@ -304,6 +304,7 @@ export function createOpenAIImageClient(config: Config): Result<ImageClient, Ima
   try {
     const client = new OpenAI({
       apiKey: config.openaiApiKey,
+      baseURL: config.openaiBaseUrl,
     })
     return Ok(new OpenAIImageClientImpl(client, config.imageQuality))
   } catch (error) {

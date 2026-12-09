@@ -73,6 +73,8 @@ claude mcp add mcp-image --env IMAGE_API_KEY=你的图片API密钥 -- npx -y mcp
 
 ## 配置选项
 
+使用 OpenAI 兼容中转站时，在 MCP 服务环境中设置 IMAGE_API_BASE_URL，例如 https://relay.example.com/v1，并将 IMAGE_API_KEY 设为中转站的密钥。此地址供图片生成、编辑和提示词优化使用。中转站仅支持图片接口时，设置 SKIP_PROMPT_ENHANCEMENT=true。
+
 | 变量 | 默认值 | 说明 |
 |---|---|---|
 | `IMAGE_PROVIDER` | `openai` | 服务商：`gemini`、`openai` 或 `seedream` |

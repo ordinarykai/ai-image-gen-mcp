@@ -8,6 +8,7 @@ export interface Config {
   imageProvider: ImageProvider
   geminiApiKey: string
   openaiApiKey: string
+  openaiBaseUrl?: string | undefined
   arkApiKey: string
   imageOutputDir: string
   skipPromptEnhancement: boolean
@@ -128,6 +129,7 @@ export function getConfig(): Result<Config, ConfigError> {
     imageProvider: readEnv('IMAGE_PROVIDER') || DEFAULT_CONFIG.imageProvider,
     geminiApiKey: readEnv('IMAGE_API_KEY') || '',
     openaiApiKey: readEnv('IMAGE_API_KEY') || '',
+    openaiBaseUrl: readEnv('IMAGE_API_BASE_URL')?.trim() || undefined,
     arkApiKey: readEnv('IMAGE_API_KEY') || '',
     imageOutputDir: readEnv('IMAGE_OUTPUT_DIR') || DEFAULT_CONFIG.imageOutputDir,
     skipPromptEnhancement: readEnv('SKIP_PROMPT_ENHANCEMENT') === 'true',
