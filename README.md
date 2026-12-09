@@ -125,7 +125,7 @@ claude mcp add ai-image-gen-mcp --env IMAGE_API_KEY=你的图片API密钥 -- nod
 
 ## 图片生成提示词 Skill
 
-仓库包含可独立使用的 Agent Skill，用于指导具备图片生成能力的助手编写提示词。将仓库中的 `skills/image-generation` 目录复制到客户端的技能目录，例如 `~/.codex/skills`、`~/.cursor/skills` 或 `~/.claude/skills`。
+图片生成和编辑的提示词指南已迁移至独立的 [ordinarykai/skills](https://github.com/ordinarykai/skills) 仓库。请按新仓库的安装说明使用 `image-prompt-guide`。已安装旧版 `image-generation` 的用户可在安装新版后移除旧目录。
 
 ## 许可证
 

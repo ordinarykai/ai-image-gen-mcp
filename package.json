@@ -25,9 +25,7 @@
     "claude-code",
     "cursor",
     "codex",
-    "typescript",
-    "agent-skills",
-    "skills"
+    "typescript"
   ],
   "author": "Shinsuke Kagawa",
   "license": "MIT",
@@ -40,9 +38,7 @@
     "!dist/**/*.test.js",
     "!dist/**/*.test.d.ts",
     "!dist/__tests__",
-    "!dist/tests",
-    "bin",
-    "skills"
+    "!dist/tests"
   ],
   "scripts": {
     "prepare": "husky",

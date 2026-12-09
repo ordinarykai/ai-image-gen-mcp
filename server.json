@@ -94,9 +94,7 @@
     "nano-banana",
     "nano-banana-3",
     "google-ai",
-    "ai-tools",
-    "agent-skills",
-    "skills"
+    "ai-tools"
   ],
   "homepage": "https://github.com/ordinarykai/ai-image-gen-mcp",
   "documentation": "https://github.com/ordinarykai/ai-image-gen-mcp#readme"
