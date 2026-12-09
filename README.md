@@ -18,9 +18,17 @@
 
 仅 Gemini 支持 Google Search grounding。OpenAI 可能要求组织先完成验证。
 
-下方的客户端示例通过 `npx -y ai-image-gen-mcp` 下载并启动 npm 上的版本。把示例中的密钥占位值替换为所选服务商的密钥。
+下方的客户端示例通过 `npx -y ai-image-gen-mcp` 下载并启动 npm 上的版本。
 
 ### Codex
+
+先在启动 Codex 的环境中设置 `IMAGE_API_KEY`，值为所选服务商的密钥。在 PowerShell 中，可为当前终端会话设置密钥，再从同一终端启动 Codex。
+
+```powershell
+$env:IMAGE_API_KEY = "你的图片 API 密钥"
+```
+
+在 Bash 或 Zsh 中使用 `export IMAGE_API_KEY="你的图片 API 密钥"`。从桌面快捷方式启动时，使用操作系统的用户环境变量，并在设置后完全退出并重新打开客户端。
 
 将以下配置添加到 `~/.codex/config.toml`。
 
@@ -29,16 +37,18 @@
 command = "npx"
 args = ["-y", "ai-image-gen-mcp"]
 startup_timeout_sec = 60
+env_vars = ["IMAGE_API_KEY"]
 
-[mcp_servers.ai-image-gen-mcp.env]
-IMAGE_API_KEY = "你的图片 API 密钥"
-# 使用 Gemini 或 Seedream 时取消注释并选择服务商
+# 使用 Gemini 或 Seedream 时取消注释以下两行，并选择对应的服务商
+# [mcp_servers.ai-image-gen-mcp.env]
 # IMAGE_PROVIDER = "gemini"
 ```
 
+`env_vars` 将 Codex 进程中的环境变量转发给 MCP 服务。已有配置如果在 `[mcp_servers.ai-image-gen-mcp.env]` 中填写了 `IMAGE_API_KEY`，迁移时删除该行。该表仍可用于 `IMAGE_PROVIDER` 或 `IMAGE_API_BASE_URL` 等配置。
+
 ### Cursor
 
-将以下配置添加到全局配置 `~/.cursor/mcp.json` 或项目配置 `.cursor/mcp.json`。
+将以下配置添加到全局配置 `~/.cursor/mcp.json` 或项目配置 `.cursor/mcp.json`，并将密钥占位值替换为所选服务商的密钥。
 
 ```json
 {
@@ -60,7 +70,7 @@ IMAGE_API_KEY = "你的图片 API 密钥"
 
 ### Claude Code
 
-在项目目录运行以下命令。
+在项目目录运行以下命令，并替换密钥占位值。
 
 ```bash
 claude mcp add --env "IMAGE_API_KEY=你的图片API密钥" --transport stdio ai-image-gen-mcp -- npx -y ai-image-gen-mcp
@@ -76,13 +86,13 @@ claude mcp add --env "IMAGE_API_KEY=你的图片API密钥" --transport stdio ai-
 
 ## 配置选项
 
-使用 OpenAI 兼容中转站时，将 `IMAGE_API_KEY` 设为中转站的密钥。中转站仅支持图片接口时，设置 `SKIP_PROMPT_ENHANCEMENT=true`。
+使用 OpenAI 兼容中转站时，选择 `openai`，将 `IMAGE_API_BASE_URL` 设为中转站的 API 基础地址，并将 `IMAGE_API_KEY` 设为中转站的密钥。中转站需要兼容所用的图片生成或编辑接口。提示词优化还需要 Responses API。中转站仅支持图片接口时，设置 `SKIP_PROMPT_ENHANCEMENT=true`。
 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
 | `IMAGE_PROVIDER` | `openai` | 服务商，可选 `gemini`、`openai` 或 `seedream` |
 | `IMAGE_API_KEY` | 无 | 当前所选图片服务商的密钥 |
-| `IMAGE_API_BASE_URL` | OpenAI SDK 默认地址 | 仅 OpenAI 使用。覆盖图片生成、编辑和提示词优化的 API 基础地址，例如 `https://relay.example.com/v1` |
+| `IMAGE_API_BASE_URL` | OpenAI SDK 默认地址 | 仅在选用 `openai` 服务商时生效，可指向官方或兼容端点，例如 `https://relay.example.com/v1`。覆盖图片生成、编辑及提示词优化的基础地址。Gemini 和 Seedream 使用各自的端点 |
 | `IMAGE_OUTPUT_DIR` | `./image` | 生成图片的保存目录，支持绝对路径或相对于 MCP 进程工作目录的路径 |
 | `IMAGE_QUALITY` | `balanced` | 质量预设，可选 `fast`、`balanced` 或 `quality` |
 | `SKIP_PROMPT_ENHANCEMENT` | `false` | 设为 `true` 可关闭提示词优化 |
