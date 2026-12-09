@@ -1,50 +1,56 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+<!--
+Sync Impact Report
+- 版本变更：1.0.0 → 1.1.0（新增逐任务提交要求）
+- 变更章节：任务阶段与审查增加逐任务验证与提交规则。
+- 后续核对：实施前更新 plan.md 的 Constitution Check；统一 spec.md、平台配置合同和 T011 中的 OpenAI 原生质量验收口径。
+-->
+
+# ai-image-gen-mcp Constitution
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### I. 常量与规则集中管理
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+- 跨平台共用的固定值、枚举和限制必须由公共模块统一定义。平台专属的默认值、原生选项和约束必须由对应平台模块统一定义。
+- 每条规则必须有唯一来源。配置校验、工具能力声明和实际请求构造必须引用同一规则，避免硬编码散落或重复定义。用户选择的值由配置提供。
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+### II. 清晰的多平台边界
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+- 每个平台必须通过统一契约接入，独立管理模型能力、原生参数、请求构造和平台结果转换。注册入口负责绑定平台，平台之间禁止依赖彼此的专属实现。
+- 公共流程负责请求校验与调度、资源管理、文件交付及错误处理。平台差异必须封装在对应平台边界，禁止在公共流程中堆叠平台分支。新增平台时，改动应集中于平台实现与注册。需要扩展公共契约时，必须说明影响及共用理由。
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+### III. 按新契约重构
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+- 重构以当前规格定义的行为为准。必须删除废弃代码、入口、配置、依赖、文档和只验证旧行为的测试。禁止为已废弃的功能留下兼容层、回退路径或继续接受旧参数。
+- 必须保留或更新仍有业务价值的回归覆盖。新增逻辑必须放在职责对应的模块，审查时须说明新增抽象或依赖解决的具体问题。
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+### IV. 资源与性能有界
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+- 图片链路必须对单文件、单请求、并发累计负载和上游响应设置边界，在大块读取、分配或发送前检查可预先判断的限制。应避免重复拷贝与编码，按需加载平台依赖，并在取消、超时或失败后释放资源。
+- 工具成功返回只包含文件引用和必要元数据，失败返回简短且有长度上限的诊断。图片字节、Base64、完整提示词及原始上游响应禁止进入工具返回。
+- 涉及图像处理、并发或启动路径的变更，必须按功能计划的同条件基准验证峰值内存与相关耗时。发现回退时，审查须记录测量结果、原因及处理决定。
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+### V. 文档随交付更新
+
+- 每个交付平台必须有独立文档，覆盖认证、端点、必填模型、原生参数及其默认值与省略行为、能力限制、最小调用示例和常见错误。
+- 项目 README 必须保持简洁，涵盖安装、必填配置、可运行的最小示例及平台文档入口。配置、工具契约或平台能力变化时，必须同步核对相关文档和示例。
+
+## 生图配置与平台原生参数
+
+- 每个启用的生图实例必须显式配置非空模型。缺失或可在本地判定无效的配置必须在发起上游调用前报错。生成和编辑都必须使用实例绑定的模型。禁止使用内置默认模型、请求或会话级模型切换，以及由质量选项驱动的模型路由。
+- 必须移除公共请求字段 `quality`、通用 `IMAGE_QUALITY` 配置及通用质量档位映射。平台适配器可以使用所选模型支持的原生字段，包括上游原生的 `quality`。
+- 平台提供原生质量选项时，必须定义可通过该平台配置覆盖的默认值。配置省略时使用平台默认值，配置存在时须按所选模型能力校验。GPT 生图的原生质量以 `auto` 为默认值，按所选模型支持的原生枚举接受 `low`、`medium`、`high` 等值。平台或模型缺少对应选项时，必须按原生接口省略并记录该行为。
+
+## 任务阶段与审查
+
+- 对已进入任务阶段的功能，实施前须用本章程复核现有规格、计划的 `Constitution Check` 和任务清单。只修正受影响的条款、任务和验收项，保留已确认的范围与任务进度。
+- 每完成一项任务，必须先通过该任务适用的验证，再单独执行一次 `git commit`，提交成功后才能开始下一项任务。提交信息必须包含任务编号，提交内容仅限该任务相关的变更。
+- 审查和验收必须能核对常量归属、平台隔离、显式模型与原生配置、废弃入口清理、资源边界、性能证据及平台文档。具体能力矩阵、性能目标和迁移顺序由对应功能产物维护。
+- 阅读仓库和验证实现时，先用文件清单或定向搜索定位，再按相关路径和行段分批读取。限制单次输出，跳过依赖、构建产物、二进制文件及无关的大体积日志或夹具。
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+- 本章程是项目规格、设计、任务和审查的共同准则。变更须经项目维护者批准，并记录缘由、影响范围及受影响的验收事项。章程与功能产物有冲突时，须在实施前完成受影响内容的对齐。
+- 章程采用语义化版本。删除或以不兼容方式重定义原则升主版本，新增原则或实质扩展规则升次版本，仅澄清措辞或修正文档升补丁版本。保留首次生效日期，修订时更新最后修订日期。
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+**Version**: 1.1.0 | **Ratified**: 2026-12-10 | **Last Amended**: 2026-12-10
