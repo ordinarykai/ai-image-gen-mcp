@@ -125,7 +125,11 @@ claude mcp add ai-image-gen-mcp --env IMAGE_API_KEY=你的图片API密钥 -- nod
 
 ## 图片生成提示词 Skill
 
-图片生成和编辑的提示词指南已迁移至独立的 [ordinarykai/skills](https://github.com/ordinarykai/skills) 仓库。请按新仓库的安装说明使用 `image-prompt-guide`。已安装旧版 `image-generation` 的用户可在安装新版后移除旧目录。
+可以安装 [image-prompt-guide](https://skills.sh/ordinarykai/skills/image-prompt-guide)，用于编写和优化图片生成与编辑的提示词。
+
+```sh
+npx skills add ordinarykai/skills --skill image-prompt-guide
+```
 
 ## 许可证
 
