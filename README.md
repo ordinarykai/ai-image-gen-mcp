@@ -1,6 +1,6 @@
 # ai-image-gen-mcp
 
-通过 Codex、Cursor、Claude Code 或其他 MCP 客户端生成和编辑图片。ai-image-gen-mcp 会优化提示词，并调用 Gemini、OpenAI 或 BytePlus Seedream。生成的图片会保存在本地并返回给助手。
+通过 Codex、Cursor、Claude Code 或其他 MCP 客户端生成和编辑图片。ai-image-gen-mcp 会优化提示词，并调用 Gemini、OpenAI 或 BytePlus Seedream。服务将生成的图片保存在本地，并向客户端返回文件 URI。
 
 ## 功能
 
@@ -18,31 +18,17 @@
 
 仅 Gemini 支持 Google Search grounding。OpenAI 可能要求组织先完成验证。
 
-### npm 启动
-
-可使用 `npx -y ai-image-gen-mcp` 启动 npm 上的版本。在下面的客户端配置中，将命令设为 `npx`，参数设为 `["-y", "ai-image-gen-mcp"]`。
-
-### 从源码构建
-
-源码构建使用 pnpm 11.24.0。
-
-```bash
-git clone https://github.com/ordinarykai/ai-image-gen-mcp.git
-cd ai-image-gen-mcp
-pnpm install --frozen-lockfile
-pnpm run build
-```
-
-以下示例中的 `/absolute/path/to/ai-image-gen-mcp` 请替换为克隆目录的绝对路径。
+下方的客户端示例通过 `npx -y ai-image-gen-mcp` 下载并启动 npm 上的版本。把示例中的密钥占位值替换为所选服务商的密钥。
 
 ### Codex
 
-在 `~/.codex/config.toml` 中添加：
+将以下配置添加到 `~/.codex/config.toml`。
 
 ```toml
 [mcp_servers.ai-image-gen-mcp]
-command = "node"
-args = ["/absolute/path/to/ai-image-gen-mcp/dist/index.js"]
+command = "npx"
+args = ["-y", "ai-image-gen-mcp"]
+startup_timeout_sec = 60
 
 [mcp_servers.ai-image-gen-mcp.env]
 IMAGE_API_KEY = "你的图片 API 密钥"
@@ -52,14 +38,14 @@ IMAGE_API_KEY = "你的图片 API 密钥"
 
 ### Cursor
 
-在全局配置 `~/.cursor/mcp.json` 或项目配置 `.cursor/mcp.json` 中添加：
+将以下配置添加到全局配置 `~/.cursor/mcp.json` 或项目配置 `.cursor/mcp.json`。
 
 ```json
 {
   "mcpServers": {
     "ai-image-gen-mcp": {
-      "command": "node",
-      "args": ["/absolute/path/to/ai-image-gen-mcp/dist/index.js"],
+      "command": "npx",
+      "args": ["-y", "ai-image-gen-mcp"],
       "env": {
         "IMAGE_API_KEY": "你的图片 API 密钥"
       }
@@ -70,17 +56,19 @@ IMAGE_API_KEY = "你的图片 API 密钥"
 
 使用 Gemini 或 Seedream 时，在 `env` 中设置 `IMAGE_PROVIDER` 为 `gemini` 或 `seedream`。
 
+在原生 Windows 上配置 Codex 或 Cursor 时，将 `command` 改为 `"cmd.exe"`，将 `args` 改为 `["/d", "/c", "npx", "-y", "ai-image-gen-mcp"]`，由命令解释器执行 npm 提供的 `npx.cmd`。
+
 ### Claude Code
 
-在项目目录运行：
+在项目目录运行以下命令。
 
 ```bash
-claude mcp add ai-image-gen-mcp --env IMAGE_API_KEY=你的图片API密钥 -- node "/absolute/path/to/ai-image-gen-mcp/dist/index.js"
+claude mcp add --env "IMAGE_API_KEY=你的图片API密钥" --transport stdio ai-image-gen-mcp -- npx -y ai-image-gen-mcp
 ```
 
-添加 `--scope user` 可在所有项目中使用。请勿将 API 密钥提交到版本控制。省略 `IMAGE_OUTPUT_DIR` 时，图片保存到 MCP 进程工作目录下的 `image`。当客户端以会话工程为工作目录启动服务时，该路径就是工程根目录下的 `image`。
+在原生 Windows 上，将 `--` 后面的启动命令改为 `cmd.exe /d /c npx -y ai-image-gen-mcp`。使用 Gemini 或 Seedream 时，提供对应的密钥，并在密钥参数后、`--transport` 前添加 `IMAGE_PROVIDER=gemini` 或 `IMAGE_PROVIDER=seedream`。在服务器名称前添加 `--scope user` 可在所有项目中使用。
 
-配置后重启 MCP 客户端，并向助手描述要生成或编辑的图片，例如：
+请勿将 API 密钥提交到版本控制。配置后重启客户端，并向助手描述要生成或编辑的图片。
 
 ```text
 生成一张陶瓷咖啡杯放在木桌上的产品照片。
@@ -88,41 +76,44 @@ claude mcp add ai-image-gen-mcp --env IMAGE_API_KEY=你的图片API密钥 -- nod
 
 ## 配置选项
 
-使用 OpenAI 兼容中转站时，在 MCP 服务环境中设置 IMAGE_API_BASE_URL，例如 https://relay.example.com/v1，并将 IMAGE_API_KEY 设为中转站的密钥。此地址供图片生成、编辑和提示词优化使用。中转站仅支持图片接口时，设置 SKIP_PROMPT_ENHANCEMENT=true。
+使用 OpenAI 兼容中转站时，将 `IMAGE_API_KEY` 设为中转站的密钥。中转站仅支持图片接口时，设置 `SKIP_PROMPT_ENHANCEMENT=true`。
 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
-| `IMAGE_PROVIDER` | `openai` | 服务商：`gemini`、`openai` 或 `seedream` |
+| `IMAGE_PROVIDER` | `openai` | 服务商，可选 `gemini`、`openai` 或 `seedream` |
 | `IMAGE_API_KEY` | 无 | 当前所选图片服务商的密钥 |
-| `IMAGE_OUTPUT_DIR` | `./image` | 生成图片的保存目录 |
-| `IMAGE_QUALITY` | `balanced` | 质量预设：`fast`、`balanced` 或 `quality` |
+| `IMAGE_API_BASE_URL` | OpenAI SDK 默认地址 | 仅 OpenAI 使用。覆盖图片生成、编辑和提示词优化的 API 基础地址，例如 `https://relay.example.com/v1` |
+| `IMAGE_OUTPUT_DIR` | `./image` | 生成图片的保存目录，支持绝对路径或相对于 MCP 进程工作目录的路径 |
+| `IMAGE_QUALITY` | `balanced` | 质量预设，可选 `fast`、`balanced` 或 `quality` |
 | `SKIP_PROMPT_ENHANCEMENT` | `false` | 设为 `true` 可关闭提示词优化 |
 
-更换服务商时需为该服务商设置对应的 `IMAGE_API_KEY`。请求中的 `provider` 参数优先于 `IMAGE_PROVIDER`。质量预设也可通过单次请求的 `quality` 参数覆盖。较高质量设置通常耗时更长，费用可能更高。
+请求中的 `provider` 优先于 `IMAGE_PROVIDER`。同一 MCP 实例只读取一个 `IMAGE_API_KEY`，更换服务商时需配置对应的密钥。请求中的 `quality` 可覆盖 `IMAGE_QUALITY`，具体效果和费用取决于服务商。
 
 ## `generate_image` 参数
 
 | 参数 | 类型 | 说明 |
 |---|---|---|
-| `prompt` | 字符串，必填 | 图片描述或编辑要求 |
+| `prompt` | 字符串，必填 | 非空的图片描述或编辑要求，最长 4,000 字符 |
 | `quality` | 字符串 | `fast`、`balanced` 或 `quality` |
 | `provider` | 字符串 | `gemini`、`openai` 或 `seedream` |
-| `inputImagePaths` | 字符串数组 | 编辑图片的绝对路径 |
-| `fileName` | 字符串 | 输出文件名；OpenAI 和 Seedream 支持用扩展名指定 PNG 或 JPEG |
-| `aspectRatio` | 字符串 | 支持 `1:1`、`2:3`、`3:2`、`3:4`、`4:3`、`4:5`、`5:4`、`9:16`、`16:9`、`21:9`、`1:4`、`1:8`、`4:1`、`8:1` |
-| `imageSize` | 字符串 | `1K`、`2K` 或 `4K`，具体取决于服务商 |
+| `inputImagePaths` | 字符串数组 | 参考图片的绝对路径。Gemini 最多 14 张，OpenAI 最多 16 张，Seedream 最多 10 张 |
+| `fileName` | 字符串 | 输出文件名。OpenAI 和 Seedream 支持用扩展名指定 PNG 或 JPEG |
+| `aspectRatio` | 字符串 | 可选 `1:1`、`2:3`、`3:2`、`3:4`、`4:3`、`4:5`、`5:4`、`9:16`、`16:9`、`21:9`、`1:4`、`1:8`、`4:1`、`8:1`。OpenAI 只接受长边与短边之比不超过 3 的选项 |
+| `imageSize` | 字符串 | `1K`、`2K` 或 `4K`，可用选项见服务商表格。OpenAI 会按宽高比和像素总数上限调整实际尺寸 |
 | `blendImages` | 布尔值 | 为多元素合成添加指导 |
 | `maintainCharacterConsistency` | 布尔值 | 保持角色外观一致 |
 | `useWorldKnowledge` | 布尔值 | 为历史人物、地标和事实场景补充背景知识 |
 | `useGoogleSearch` | 布尔值 | 仅 Gemini 支持 |
-| `transparentBackground` | 布尔值 | Gemini 和 OpenAI 支持透明背景 PNG |
+| `transparentBackground` | 布尔值 | 通过 Gemini 或 OpenAI 请求透明背景。使用 `.png` 文件名或省略扩展名 |
 | `purpose` | 字符串 | 图片用途 |
-| `category` | 字符串 | 类别：照片、插画、素材、界面、平面设计、图表或图案纹理 |
+| `category` | 字符串 | 可选 `photo`、`illustration`、`asset`、`ui-screen`、`graphic-design`、`diagram` 或 `pattern-texture` |
 
 ## 故障排查
 
+- 首次启动超时时，在终端运行 `npx -y ai-image-gen-mcp` 完成下载，然后停止该进程并重试客户端。
 - 找不到密钥时，检查 MCP 服务环境中是否设置 `IMAGE_API_KEY`，修改后重启客户端。
 - 找不到输入图片时，使用绝对路径并确认服务可读取。支持 PNG、JPEG、WebP，单张最大 10 MiB。Seedream 编辑仅支持 PNG 和 JPEG。
+- 多张参考图触发 Gemini 的请求大小限制时，减少图片数量或压缩参考图。20 MB 上限按编码后的完整请求计算。
 - 请求被拒绝时，检查服务商支持的图片尺寸、账户权限、配额和速率限制。`useGoogleSearch` 仅适用于 Gemini，Seedream 不支持 4K。
 
 ## 图片生成提示词 Skill
@@ -135,7 +126,16 @@ npx skills add ordinarykai/skills --skill image-prompt-guide
 
 ## 开发与发布
 
-提交或发布前，在本地运行 `pnpm run check:all`。这个命令依次检查代码格式、未使用的代码和依赖，构建项目并运行测试。
+修改源码时，克隆仓库并使用 pnpm 11.24.0 构建。
+
+```sh
+git clone https://github.com/ordinarykai/ai-image-gen-mcp.git
+cd ai-image-gen-mcp
+pnpm install --frozen-lockfile
+pnpm run build
+```
+
+构建后可在仓库根目录运行 `node dist/index.js`。提交或发布前，在本地运行 `pnpm run check:all`。这个命令依次检查代码格式和静态规则、检查未使用的代码和依赖、构建项目并运行测试。
 
 维护者发布新版本时，同步更新 `package.json` 的版本和 `server.json` 中的两处版本，再在干净的检出目录中运行以下命令检查并发布 npm 包。
 
