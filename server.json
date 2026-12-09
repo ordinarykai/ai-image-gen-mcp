@@ -27,22 +27,8 @@
           "isSecret": false
         },
         {
-          "name": "GEMINI_API_KEY",
-          "description": "Google Gemini API key for image generation when IMAGE_PROVIDER=gemini (get from https://aistudio.google.com/apikey)",
-          "isRequired": false,
-          "format": "string",
-          "isSecret": true
-        },
-        {
-          "name": "OPENAI_API_KEY",
-          "description": "OpenAI API key for image generation when IMAGE_PROVIDER=openai. Requires OpenAI organization verification to access GPT Image 2.6 (https://platform.openai.com/settings/organization/general)",
-          "isRequired": false,
-          "format": "string",
-          "isSecret": true
-        },
-        {
-          "name": "ARK_API_KEY",
-          "description": "BytePlus ModelArk AP region API key required when IMAGE_PROVIDER=seedream",
+          "name": "IMAGE_API_KEY",
+          "description": "API key for the selected image provider",
           "isRequired": false,
           "format": "string",
           "isSecret": true

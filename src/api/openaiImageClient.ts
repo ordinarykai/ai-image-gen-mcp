@@ -285,7 +285,7 @@ class OpenAIImageClientImpl implements ImageClient {
     }
 
     if (lowerMessage.includes('unauthorized') || lowerMessage.includes('api key')) {
-      return 'Check that your OPENAI_API_KEY is valid and has image generation permissions'
+      return 'Check that your IMAGE_API_KEY is valid and has image generation permissions'
     }
 
     if (lowerMessage.includes('model') || lowerMessage.includes('not found')) {
@@ -311,7 +311,7 @@ export function createOpenAIImageClient(config: Config): Result<ImageClient, Ima
     return Err(
       new ImageAPIError(
         `Failed to initialize OpenAI image client: ${errorMessage}`,
-        'Verify your OPENAI_API_KEY is valid and the openai package is properly installed'
+        'Verify your IMAGE_API_KEY is valid and the openai package is properly installed'
       )
     )
   }

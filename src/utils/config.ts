@@ -46,21 +46,21 @@ function readEnv(name: string): string | undefined {
 
 type ProviderCredentialConfig = {
   configKey: 'geminiApiKey' | 'openaiApiKey' | 'arkApiKey'
-  environmentVariable: string
+  environmentVariable: 'IMAGE_API_KEY'
 }
 
 const PROVIDER_CREDENTIALS = {
   gemini: {
     configKey: 'geminiApiKey',
-    environmentVariable: 'GEMINI_API_KEY',
+    environmentVariable: 'IMAGE_API_KEY',
   },
   openai: {
     configKey: 'openaiApiKey',
-    environmentVariable: 'OPENAI_API_KEY',
+    environmentVariable: 'IMAGE_API_KEY',
   },
   seedream: {
     configKey: 'arkApiKey',
-    environmentVariable: 'ARK_API_KEY',
+    environmentVariable: 'IMAGE_API_KEY',
   },
 } as const satisfies Record<ImageProvider, ProviderCredentialConfig>
 
@@ -125,9 +125,9 @@ export function validateConfig(config: UnvalidatedConfig): Result<Config, Config
 export function getConfig(): Result<Config, ConfigError> {
   const config: UnvalidatedConfig = {
     imageProvider: readEnv('IMAGE_PROVIDER') || DEFAULT_CONFIG.imageProvider,
-    geminiApiKey: readEnv('GEMINI_API_KEY') || '',
-    openaiApiKey: readEnv('OPENAI_API_KEY') || '',
-    arkApiKey: readEnv('ARK_API_KEY') || '',
+    geminiApiKey: readEnv('IMAGE_API_KEY') || '',
+    openaiApiKey: readEnv('IMAGE_API_KEY') || '',
+    arkApiKey: readEnv('IMAGE_API_KEY') || '',
     imageOutputDir: readEnv('IMAGE_OUTPUT_DIR') || DEFAULT_CONFIG.imageOutputDir,
     skipPromptEnhancement: readEnv('SKIP_PROMPT_ENHANCEMENT') === 'true',
     imageQuality: readEnv('IMAGE_QUALITY') || 'fast',

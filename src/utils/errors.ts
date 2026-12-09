@@ -123,7 +123,7 @@ export class GeminiAPIError extends BaseError {
     const message = this.message.toLowerCase()
 
     if (message.includes('authentication') || message.includes('unauthorized')) {
-      return 'Check GEMINI_API_KEY environment variable and ensure it has proper permissions'
+      return 'Check IMAGE_API_KEY environment variable and ensure it has proper permissions'
     }
     if (message.includes('rate limit') || message.includes('quota') || message.includes('429')) {
       return 'Wait before retrying or upgrade API quota limits'

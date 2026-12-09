@@ -409,7 +409,7 @@ class SeedreamImageClientImpl implements ImageClient {
           upstreamStatus: statusCode,
           suggestion:
             statusCode === 401 || statusCode === 403
-              ? 'Check that ARK_API_KEY can access the pinned Seedream image model'
+              ? 'Check that IMAGE_API_KEY can access the pinned Seedream image model'
               : 'Check the supported Seedream image request options and account quota',
         },
         statusCode
@@ -475,7 +475,7 @@ export function createSeedreamImageClient(config: Config): Result<ImageClient, I
     return Err(
       new ImageAPIError(
         'Failed to initialize Seedream image client',
-        'Set ARK_API_KEY to a non-empty ModelArk API key'
+        'Set IMAGE_API_KEY to a non-empty ModelArk API key'
       )
     )
   }

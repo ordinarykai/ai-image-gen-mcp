@@ -136,7 +136,7 @@ class OpenAITextClientImpl implements TextClient {
     }
 
     if (lowerMessage.includes('unauthorized') || lowerMessage.includes('api key')) {
-      return 'Check that your OPENAI_API_KEY is valid'
+      return 'Check that your IMAGE_API_KEY is valid'
     }
 
     if (lowerMessage.includes('model') || lowerMessage.includes('not found')) {
@@ -155,7 +155,7 @@ export function createOpenAITextClient(config: Config): Result<TextClient, Image
     return Err(
       new ImageAPIError(
         `Failed to initialize OpenAI Text client: ${errorMessage}`,
-        'Verify your OPENAI_API_KEY is valid and the openai package is properly installed'
+        'Verify your IMAGE_API_KEY is valid and the openai package is properly installed'
       )
     )
   }

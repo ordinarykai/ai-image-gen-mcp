@@ -146,7 +146,7 @@ class SeedreamTextClientImpl implements TextClient {
 
   private getAPIErrorSuggestion(statusCode: number | undefined): string {
     if (statusCode === 401 || statusCode === 403) {
-      return 'Check that ARK_API_KEY is valid and can access the pinned Seedream text model'
+      return 'Check that IMAGE_API_KEY is valid and can access the pinned Seedream text model'
     }
 
     if (statusCode === 429) {
@@ -169,7 +169,7 @@ export function createSeedreamTextClient(config: Config): Result<TextClient, Ima
     return Err(
       new ImageAPIError(
         `Failed to initialize Seedream text client: ${errorMessage}`,
-        'Verify ARK_API_KEY and the installed OpenAI SDK configuration'
+        'Verify IMAGE_API_KEY and the installed OpenAI SDK configuration'
       )
     )
   }

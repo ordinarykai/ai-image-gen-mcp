@@ -178,7 +178,7 @@ class GeminiTextClientImpl implements GeminiTextClient {
     }
 
     if (lowerMessage.includes('unauthorized') || lowerMessage.includes('api key')) {
-      return 'Check that your GEMINI_API_KEY is valid and has the necessary permissions'
+      return 'Check that your IMAGE_API_KEY is valid and has the necessary permissions'
     }
 
     if (lowerMessage.includes('forbidden')) {
@@ -219,7 +219,7 @@ export function createGeminiTextClient(config: Config): Result<GeminiTextClient,
     return Err(
       new GeminiAPIError(
         `Failed to initialize Gemini Text client: ${errorMessage}`,
-        'Verify your GEMINI_API_KEY is valid and the @google/genai package is properly installed'
+        'Verify your IMAGE_API_KEY is valid and the @google/genai package is properly installed'
       )
     )
   }
