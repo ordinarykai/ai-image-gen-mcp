@@ -4,6 +4,7 @@ import { MAX_IMAGE_SIZE, MAX_TOTAL_REFERENCE_BYTES } from '../../types/image.js'
 import type { Result } from '../../types/result.js'
 import { Err, Ok } from '../../types/result.js'
 import { ConfigError, PublicImageError } from '../../utils/errors.js'
+import { getMimeTypeForOutputFormat } from '../../utils/mimeUtils.js'
 import { extractStatusCode, UpstreamImageError } from '../errorClassification.js'
 import type { ImageJobPreflight, ImageProvider, ModelCapabilities } from '../imageClient.js'
 import { checkGeminiBodyBudget, MAX_GEMINI_REQUEST_BODY_BYTES } from './geminiRequest.js'
@@ -46,11 +47,12 @@ interface GeminiCapabilityOptions {
 }
 
 function geminiCapabilities(options: GeminiCapabilityOptions): ModelCapabilities {
+  const outputFormats = ['png', 'jpeg'] as const
   const imageOptions = {
     imageSizes: options.imageSizes,
     aspectRatios: options.aspectRatios,
-    outputFormats: ['png', 'jpeg'] as const,
-    responseMimeTypes: ['image/png', 'image/jpeg'] as const,
+    outputFormats,
+    responseMimeTypes: outputFormats.map(getMimeTypeForOutputFormat),
     transparentBackground: true,
     googleSearch: options.googleSearch,
   }

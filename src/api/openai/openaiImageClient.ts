@@ -6,6 +6,7 @@ import type {
 } from 'openai/resources/images'
 import type { NormalizedImage } from '../../types/image.js'
 import { IMAGE_REQUEST_TIMEOUT_MS } from '../../types/image.js'
+import { getExtensionFromMimeType } from '../../utils/mimeUtils.js'
 import { UpstreamImageError } from '../errorClassification.js'
 import type { ResolvedImageJob } from '../imageClient.js'
 import { createImageFetch, normalizeJobImage, readImageResponseJson } from '../imageTransport.js'
@@ -57,23 +58,13 @@ function editRequest(job: ResolvedImageJob): ImageEditParamsNonStreaming {
   const image = job.references.map((reference, index) =>
     toStreamingFile(
       Readable.from(reference.data),
-      `input-${index + 1}.${extensionFor(reference.mimeType)}`,
+      `input-${index + 1}${getExtensionFromMimeType(reference.mimeType)}`,
       {
         type: reference.mimeType,
       }
     )
   )
   return { ...sharedParams(job), image }
-}
-
-function extensionFor(mimeType: string): string {
-  if (mimeType === 'image/jpeg') {
-    return 'jpg'
-  }
-  if (mimeType === 'image/webp') {
-    return 'webp'
-  }
-  return 'png'
 }
 
 function readSingleImage(payload: unknown): string {

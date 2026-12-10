@@ -4,6 +4,7 @@ import type { GenerateImageRequest } from '../../types/mcp.js'
 import type { Result } from '../../types/result.js'
 import { Err, Ok } from '../../types/result.js'
 import { ConfigError, PublicImageError } from '../../utils/errors.js'
+import { getMimeTypeForOutputFormat } from '../../utils/mimeUtils.js'
 import {
   classifyImageStatus,
   extractStatusCode,
@@ -21,10 +22,11 @@ const OPENAI_DIMENSIONS = {
   defaultLongEdge: 1536,
   mediumEdge: 2048,
 } as const
+const outputFormats = ['png', 'jpeg'] as const
 const imageOptions = {
   aspectRatios: ['1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9'],
-  outputFormats: ['png', 'jpeg'],
-  responseMimeTypes: ['image/png', 'image/jpeg'],
+  outputFormats,
+  responseMimeTypes: outputFormats.map(getMimeTypeForOutputFormat),
   transparentBackground: true,
   googleSearch: false,
 } as const

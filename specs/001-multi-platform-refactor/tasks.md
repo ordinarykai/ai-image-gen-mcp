@@ -152,7 +152,7 @@ Phase 8 为串行收敛阶段，不参与故事并行；汇合点为 T042–T044
 
 ## Phase 11: Convergence
 
-- [ ] T065 CRITICAL — 让 `src/api/openai/openaiImageClient.ts` 的 multipart 文件扩展名及各平台能力表中公开输出格式对应的 MIME 复用 `src/utils/mimeUtils.ts` 的共享映射。保留各模型独立选择的格式及响应范围，验证列工具、预检、multipart 文件名和实际保存格式一致 per Constitution I / FR-005 / T058 (contradicts)
+- [X] T065 CRITICAL — 让 `src/api/openai/openaiImageClient.ts` 的 multipart 文件扩展名及各平台能力表中公开输出格式对应的 MIME 复用 `src/utils/mimeUtils.ts` 的共享映射。保留各模型独立选择的格式及响应范围，验证列工具、预检、multipart 文件名和实际保存格式一致 per Constitution I / FR-005 / T058 (contradicts)
 - [ ] T066 CRITICAL — 在 `src/server/mcpServer.ts`、`src/business/requestBudget.ts` 和 `src/business/fileManager.ts` 将接收、输出预检、排队、执行与暂存纳入同一个可检查的截止时间。在发布前按实际截止时刻拒绝逾期工作，即使定时器回调尚未运行。覆盖预检消耗时限、暂存后逾期、旧文件保留与租约释放 per Constitution IV / FR-010 / US2/AC3 / T008 / T021 (contradicts)
 - [ ] T067 CRITICAL — 移除 `src/utils/errors.ts` 中只有旧测试读取的 `FileOperationError.suggestion` 及相应旧分支，简化 `src/business/fileManager.ts` 的文件失败路径。用现行 `FILE_WRITE_FAILED` 结果回归保留短诊断、临时文件清理和旧文件保留 per Constitution III / FR-011 / SC-005 / T045 / T057 (contradicts)
 - [ ] T068 HIGH — 在 `src/api/imageTransport.ts` 与 `src/business/fileManager.ts` 之间复用已验证的 PNG 结果，保证发布前仍检查图像完整性、格式和透明约束，且同一生产响应只执行一次像素完整性校验。用大尺寸合法 PNG 验证内存与取消行为，并按计划复测性能 per Constitution IV / FR-008 / SC-004 / T005 / T059 (partial)

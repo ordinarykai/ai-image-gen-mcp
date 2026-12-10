@@ -1,9 +1,10 @@
 import { PIXEL_SIZE_PATTERN, validateGenerateImageRequest } from '../../business/inputValidator.js'
 import type { InstanceConfig, NormalizedImage } from '../../types/image.js'
-import type { GenerateImageRequest } from '../../types/mcp.js'
+import type { GenerateImageRequest, ImageOutputFormat } from '../../types/mcp.js'
 import type { Result } from '../../types/result.js'
 import { Err, Ok } from '../../types/result.js'
 import { ConfigError, PublicImageError } from '../../utils/errors.js'
+import { getMimeTypeForOutputFormat } from '../../utils/mimeUtils.js'
 import {
   classifyImageStatus,
   extractStatusCode,
@@ -14,15 +15,13 @@ import type { ImageJobPreflight, ImageProvider, ModelCapabilities } from '../ima
 const OPTIMIZE_MODES = ['standard', 'fast'] as const
 const STANDARD_ONLY = ['standard'] as const
 const JPEG_ONLY = ['jpeg'] as const
-const JPEG_MIME_ONLY = ['image/jpeg'] as const
 const MIN_PIXELS = 921_600
 const MAX_PIXELS = 4_624_220
 
 interface SeedreamCapabilityOptions {
   readonly imageSizes: readonly string[]
   readonly aspectRatios: readonly string[]
-  readonly outputFormats: readonly ('png' | 'jpeg')[]
-  readonly responseMimeTypes: readonly ('image/png' | 'image/jpeg')[]
+  readonly outputFormats: readonly ImageOutputFormat[]
   readonly allowsPixelSize?: boolean
   readonly optimizeModes: readonly string[]
 }
@@ -33,7 +32,7 @@ function seedreamCapabilities(options: SeedreamCapabilityOptions): ModelCapabili
     ...(options.allowsPixelSize && { allowsPixelSize: true }),
     aspectRatios: options.aspectRatios,
     outputFormats: options.outputFormats,
-    responseMimeTypes: options.responseMimeTypes,
+    responseMimeTypes: options.outputFormats.map(getMimeTypeForOutputFormat),
     transparentBackground: false,
     googleSearch: false,
   }
@@ -58,7 +57,6 @@ const capabilities = seedreamCapabilities({
   imageSizes: ['1K', '1.5K', '2K'],
   aspectRatios: STANDARD_RATIOS,
   outputFormats: ['png', 'jpeg'],
-  responseMimeTypes: ['image/png', 'image/jpeg'],
   allowsPixelSize: true,
   optimizeModes: OPTIMIZE_MODES,
 })
@@ -66,28 +64,24 @@ const capabilitiesFlash50 = seedreamCapabilities({
   imageSizes: ['1K', '1.5K', '2K'],
   aspectRatios: STANDARD_RATIOS,
   outputFormats: ['png', 'jpeg'],
-  responseMimeTypes: ['image/png', 'image/jpeg'],
   optimizeModes: STANDARD_ONLY,
 })
 const capabilitiesLite50 = seedreamCapabilities({
   imageSizes: ['2K', '3K', '4K'],
   aspectRatios: STANDARD_RATIOS,
   outputFormats: ['png', 'jpeg'],
-  responseMimeTypes: ['image/png', 'image/jpeg'],
   optimizeModes: STANDARD_ONLY,
 })
 const capabilities45 = seedreamCapabilities({
   imageSizes: ['2K', '4K'],
   aspectRatios: STANDARD_RATIOS,
   outputFormats: JPEG_ONLY,
-  responseMimeTypes: JPEG_MIME_ONLY,
   optimizeModes: STANDARD_ONLY,
 })
 const capabilities40 = seedreamCapabilities({
   imageSizes: ['1K', '2K', '4K'],
   aspectRatios: STANDARD_RATIOS,
   outputFormats: JPEG_ONLY,
-  responseMimeTypes: JPEG_MIME_ONLY,
   optimizeModes: OPTIMIZE_MODES,
 })
 
