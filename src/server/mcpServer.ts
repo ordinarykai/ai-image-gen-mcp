@@ -7,7 +7,13 @@ import {
   type ListToolsResult,
 } from '@modelcontextprotocol/sdk/types.js'
 import type { ImageProviderBinding, ModelCapabilities } from '../api/imageClient.js'
-import { createOutputPlan, publishImage, readBoundInputImage } from '../business/fileManager.js'
+import { assertInlineBudget, measureInlineRequestFromDescriptors } from '../api/inputImages.js'
+import {
+  createOutputPlan,
+  preflightReference,
+  publishImage,
+  readAdmittedReference,
+} from '../business/fileManager.js'
 import {
   createGenerateImageSchema,
   validateGenerateImageRequest,
@@ -18,8 +24,8 @@ import {
   buildPublicImageError,
   buildPublishedImageResponse,
 } from '../business/responseBuilder.js'
-import type { LoadedImageReference } from '../types/image.js'
-import { IMAGE_REQUEST_TIMEOUT_MS } from '../types/image.js'
+import type { LoadedImageReference, ReferenceDescriptor } from '../types/image.js'
+import { IMAGE_REQUEST_TIMEOUT_MS, MAX_IMAGE_SIZE } from '../types/image.js'
 import type { GenerateImageRequest, MCPServerConfig, McpToolResponse } from '../types/mcp.js'
 import { unwrapOrThrow } from '../types/result.js'
 import { PublicImageError, toError } from '../utils/errors.js'
@@ -179,26 +185,42 @@ export class MCPServerImpl {
     let lease: RequestLease | undefined
     try {
       const inputPaths = request.inputImagePaths ?? []
-      const references: LoadedImageReference[] = []
-      let totalBytes = 0
-      for (const inputPath of inputPaths) {
-        const image = await readBoundInputImage(inputPath)
-        totalBytes += image.data.byteLength
-        if (image.data.byteLength > 10 * 1024 * 1024 || totalBytes > 32 * 1024 * 1024) {
-          throw new PublicImageError(
-            'INPUT_LIMIT',
-            'Reference images exceed the request size limit.',
-            'Use fewer or smaller reference images.'
-          )
-        }
-        references.push(image)
+      const allowedMimeTypes =
+        validated.operation === 'edit'
+          ? (this.binding.capabilities.edit?.referenceMimeTypes ?? [])
+          : []
+      // Metadata-only preflight: no reference bytes are read before admission.
+      const descriptors: ReferenceDescriptor[] = []
+      for (const [index, inputPath] of inputPaths.entries()) {
+        descriptors.push(await preflightReference(inputPath, index + 1, allowedMimeTypes))
+      }
+      const totalBytes = descriptors.reduce((total, item) => total + item.byteLength, 0)
+      if (descriptors.some((item) => item.byteLength > MAX_IMAGE_SIZE)) {
+        throw new PublicImageError(
+          'INPUT_LIMIT',
+          'A reference image exceeds the size limit.',
+          'Use fewer or smaller reference images.'
+        )
+      }
+      const inlineBudget = this.binding.capabilities.limits?.maxRequestBodyBytes
+      if (inlineBudget !== undefined) {
+        const estimate = measureInlineRequestFromDescriptors(descriptors, (placeholders) => ({
+          prompt: request.prompt,
+          images: placeholders.map((item) => `data:${item.mimeType};base64,${item.data}`),
+        }))
+        unwrapOrThrow(assertInlineBudget(descriptors, inlineBudget, estimate))
       }
       lease = await reservation.admit(totalBytes)
+      // Reopen and verify identity, size and actual format within the reserved budget.
+      const references: LoadedImageReference[] = []
+      for (const descriptor of descriptors) {
+        references.push(await readAdmittedReference(descriptor))
+      }
       const prepared = unwrapOrThrow(
         this.binding.preflight({
           request,
           operation: validated.operation,
-          referenceByteLengths: references.map((reference) => reference.data.length),
+          referenceByteLengths: descriptors.map((descriptor) => descriptor.byteLength),
         })
       )
       const result = await this.binding.execute({
