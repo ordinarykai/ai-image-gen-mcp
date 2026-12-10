@@ -53,7 +53,7 @@
 ## 仍待验证
 
 - **Skill 文案与宿主交互（步骤 2）**：本环境无支持 `image-prompt-guide` 的交互式 MCP 客户端宿主，无法演练客户端安装、引号内文字“春日限定”提示词的提交核对与人工打开文件；该部分在回环 HTTP 与真实 stdio 下已按 `quickstart.md` 用精确提示词和调用次数核对（见本地验收）。
-- **Gemini Developer API（步骤 3）**：无 Google Developer API 真实凭证，真实搜索与显式 PNG/JPEG 仅在回环端点核对。
+- **Gemini Developer API（步骤 3）**：已取得真实 Google AI Studio key 并确认有效（`GET /v1beta/models` 返回 200、50 个模型，含项目绑定的 `gemini-nano-banana-3` 与 `gemini-2.5-flash-image`、`gemini-3.1-flash-image-preview` 等，均支持 `generateContent`）；但该 key 处于免费层，对生图模型的配额为 **0**——对三个模型直接 POST `:generateContent` 均返回 `429`，错误明确为 `generate_content_free_tier_requests/input_token_count, limit: 0`。因此真实生图、搜索与显式 PNG/JPEG 未能执行（仍在回环端点核对）。下一步：在 Google AI Studio 为该账号开通结算（付费层）后重跑。
 - **三个独立平台文档入口演练（步骤 4）**：README 与 `docs/providers/*.md` 已按配置合同核对；真实凭证覆盖 OpenAI 兼容端点与 Seedream 国内端点，Gemini 文档未做真实演练。
 - **海外 BytePlus Seedream**：海外 key 有效但账号未开通模型且财务签约未完成（`OperationDenied.TradeError.NotPaymentQualified`），已改用国内端点完成等价验收；海外端点本身未验证。
 
@@ -62,4 +62,4 @@
 - 三个平台各自绑定到显式模型，`tools/list` 只声明绑定能力支持的参数；直接提示词保留原文；每条成功恰有一次图像请求、零次文字请求，返回不超过 2 KiB。
 - 缺失/冲突配置和旧输入在访问上游前被拒绝；真实 stdio 子进程握手、`tools/list` 与 `tools/call` 回归通过（见测试与 `performance-comparison.json`）。
 
-具备 Gemini 凭证与交互式宿主后，按上文“仍待验证”逐项补入本文并将对应状态改为“已验证”。
+具备已开通付费层的 Gemini 凭证与交互式宿主后，按上文“仍待验证”逐项补入本文并将对应状态改为“已验证”。
