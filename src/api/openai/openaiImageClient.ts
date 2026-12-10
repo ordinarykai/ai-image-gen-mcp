@@ -1,11 +1,9 @@
 import { Readable } from 'node:stream'
 import OpenAI, { toStreamingFile } from 'openai'
-import type {
-  ImageEditParamsNonStreaming,
-  ImageGenerateParamsNonStreaming,
-} from 'openai/resources/images'
+import type { ImageEditParamsNonStreaming } from 'openai/resources/images'
 import type { NormalizedImage } from '../../types/image.js'
 import { IMAGE_REQUEST_TIMEOUT_MS } from '../../types/image.js'
+import type { ImageOutputFormat } from '../../types/mcp.js'
 import { getExtensionFromMimeType } from '../../utils/mimeUtils.js'
 import { UpstreamImageError } from '../errorClassification.js'
 import type { ResolvedImageJob } from '../imageClient.js'
@@ -19,21 +17,17 @@ function readQuality(value: unknown): OpenAIQuality {
   throw new UpstreamImageError('UPSTREAM_FAILURE', 'Invalid bound OpenAI quality.')
 }
 
-function readOutputFormat(value: unknown): 'png' | 'jpeg' {
-  return value === 'jpeg' ? 'jpeg' : 'png'
-}
-
 interface SharedParams {
   readonly model: string
   readonly prompt: string
   readonly n: number
   readonly quality: OpenAIQuality
   readonly size: string
-  readonly output_format: 'png' | 'jpeg'
+  readonly output_format: ImageOutputFormat
   readonly background?: 'transparent'
 }
 
-function sharedParams(job: ResolvedImageJob): SharedParams {
+function sharedParams(job: ResolvedImageJob, outputFormat: ImageOutputFormat): SharedParams {
   const params = job.nativeParams
   return {
     model: job.config.model,
@@ -41,17 +35,13 @@ function sharedParams(job: ResolvedImageJob): SharedParams {
     n: 1,
     quality: readQuality(params['quality']),
     size: String(params['size']),
-    output_format: readOutputFormat(params['output_format']),
+    output_format: outputFormat,
     ...(params['background'] === 'transparent' && { background: 'transparent' as const }),
   }
 }
 
-function imageRequest(job: ResolvedImageJob): ImageGenerateParamsNonStreaming {
-  return sharedParams(job)
-}
-
 /** Ordered reference files become in-order multipart entries via a streaming upload. */
-function editRequest(job: ResolvedImageJob): ImageEditParamsNonStreaming {
+function editRequest(job: ResolvedImageJob, params: SharedParams): ImageEditParamsNonStreaming {
   if (job.references.length === 0) {
     throw new UpstreamImageError('UPSTREAM_FAILURE', 'OpenAI editing requires a reference image.')
   }
@@ -64,7 +54,7 @@ function editRequest(job: ResolvedImageJob): ImageEditParamsNonStreaming {
       }
     )
   )
-  return { ...sharedParams(job), image }
+  return { ...params, image }
 }
 
 function readSingleImage(payload: unknown): string {
@@ -106,12 +96,12 @@ function createClient(job: ResolvedImageJob): OpenAI {
 
 async function normalizeResponse(
   job: ResolvedImageJob,
-  response: Response
+  response: Response,
+  outputFormat: ImageOutputFormat
 ): Promise<NormalizedImage> {
   const payload = await readImageResponseJson(response, job.signal)
-  const format = readOutputFormat(job.nativeParams['output_format'])
   return normalizeJobImage(job, readSingleImage(payload), {
-    outputFormat: format,
+    outputFormat,
     transparentBackground: job.nativeParams['background'] === 'transparent',
   })
 }
@@ -119,10 +109,15 @@ async function normalizeResponse(
 /** Execute one request through the SDK and the shared bounded HTTP boundary. */
 export async function executeOpenAIImage(job: ResolvedImageJob): Promise<NormalizedImage> {
   job.signal.throwIfAborted()
+  const { outputFormat } = job.nativeParams
+  if (!outputFormat) {
+    throw new UpstreamImageError('UPSTREAM_FAILURE', 'Missing bound OpenAI output format.')
+  }
+  const params = sharedParams(job, outputFormat)
   const client = createClient(job)
   const response =
     job.operation === 'edit'
-      ? await client.images.edit(editRequest(job), { signal: job.signal }).asResponse()
-      : await client.images.generate(imageRequest(job), { signal: job.signal }).asResponse()
-  return normalizeResponse(job, response)
+      ? await client.images.edit(editRequest(job, params), { signal: job.signal }).asResponse()
+      : await client.images.generate(params, { signal: job.signal }).asResponse()
+  return normalizeResponse(job, response, outputFormat)
 }

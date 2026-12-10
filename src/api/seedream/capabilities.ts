@@ -1,7 +1,6 @@
 import { PIXEL_SIZE_PATTERN, validateGenerateImageRequest } from '../../business/inputValidator.js'
 import type { InstanceConfig, NormalizedImage } from '../../types/image.js'
 import type { GenerateImageRequest, ImageOutputFormat } from '../../types/mcp.js'
-import type { Result } from '../../types/result.js'
 import { Err, Ok } from '../../types/result.js'
 import { validateModelIdentifier } from '../../utils/config.js'
 import { PublicImageError } from '../../utils/errors.js'
@@ -167,7 +166,7 @@ export const seedreamImageProvider: ImageProvider = {
     config: InstanceConfig,
     boundCapabilities: ModelCapabilities,
     input: ImageJobPreflight
-  ): Result<Readonly<Record<string, unknown>>, Error> {
+  ): ReturnType<ImageProvider['preflight']> {
     const validated = validateGenerateImageRequest(
       input.request,
       boundCapabilities,

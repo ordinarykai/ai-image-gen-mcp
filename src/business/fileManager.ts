@@ -80,6 +80,7 @@ export interface CreateOutputPlanOptions {
   readonly outputDir: string
   readonly fileName?: string
   readonly outputFormat?: ImageOutputFormat
+  readonly defaultOutputFormat?: ImageOutputFormat
   readonly responseMimeTypes?: readonly ImageMimeType[]
   readonly provider: string
   readonly model: string
@@ -103,8 +104,9 @@ export function createOutputPlan(options: CreateOutputPlanOptions): OutputPlan {
     ? security.sanitizeFilename(path.basename(options.fileName))
     : generateFileName()
   const fileMime = getMimeTypeFromExtension(path.extname(preferred))
-  const selectedMime = options.outputFormat && getMimeTypeForOutputFormat(options.outputFormat)
-  if (options.fileName && fileMime && selectedMime && fileMime !== selectedMime) {
+  const format = options.outputFormat ?? options.defaultOutputFormat
+  const selectedMime = format && getMimeTypeForOutputFormat(format)
+  if (options.fileName && fileMime && options.outputFormat && fileMime !== selectedMime) {
     throw new InputValidationError(
       'outputFormat and fileName extension must match',
       'Use the same image format in outputFormat and the fileName extension.'

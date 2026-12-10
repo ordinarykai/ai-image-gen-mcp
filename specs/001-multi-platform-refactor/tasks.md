@@ -173,4 +173,4 @@ Phase 8 为串行收敛阶段，不参与故事并行；汇合点为 T042–T044
 
 - [X] T078 CRITICAL — 集中 `src/api/openai/capabilities.ts`、`src/api/gemini/capabilities.ts` 和 `src/api/seedream/capabilities.ts` 重复的模型标识字符校验与安全诊断，保留平台独有的配置校验边界。以配置回归验证三个平台注册模型及合法别名仍可绑定，含 URL 分隔符或内部空白的标识均在调用上游前被拒绝 per Constitution I / FR-001 / FR-005 / T004 / T009 (contradicts)
 - [X] T079 CRITICAL — 让 `src/api/gemini/capabilities.ts` 和 `src/api/seedream/capabilities.ts` 的 HTTP 状态回退复用 `src/api/errorClassification.ts` 的共享状态映射，清理共享 fetch 已负责处理的重复非成功状态分支。保留各平台对响应结构的检查，验证 401、403、429 及其他失败状态仍返回有界的分类诊断且无文件发布 per Constitution I / FR-005 / FR-010 / T005 / T045 (contradicts)
-- [ ] T080 HIGH — 让 `src/server/mcpServer.ts` 与 `src/business/fileManager.ts` 按平台预检确定的实际候选格式规划输出，复用 OpenAI 绑定的 PNG 默认值构造上游请求并验证发布。回归省略格式时 PNG 文件引用符合 2 KiB 上限而 JPEG 候选超限的调用，核对 PNG 正常保存，保留显式 JPEG、透明输出及按实际上游格式保存的行为 per FR-007 / FR-009 / US2/AC1 / T007 / T014 / T054 (partial)
+- [X] T080 HIGH — 让 `src/server/mcpServer.ts` 与 `src/business/fileManager.ts` 按平台预检确定的实际候选格式规划输出，复用 OpenAI 绑定的 PNG 默认值构造上游请求并验证发布。回归省略格式时 PNG 文件引用符合 2 KiB 上限而 JPEG 候选超限的调用，核对 PNG 正常保存，保留显式 JPEG、透明输出及按实际上游格式保存的行为 per FR-007 / FR-009 / US2/AC1 / T007 / T014 / T054 (partial)

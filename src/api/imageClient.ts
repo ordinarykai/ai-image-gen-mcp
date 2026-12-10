@@ -47,7 +47,10 @@ export interface ImageJobPreflight {
   readonly references: readonly Pick<ReferenceDescriptor, 'byteLength' | 'mimeType'>[]
 }
 
-type NativeImageParams = Readonly<Record<string, unknown>>
+type NativeImageParams = Readonly<Record<string, unknown>> & {
+  /** The effective output format, when preflight can determine it. */
+  readonly outputFormat?: ImageOutputFormat
+}
 
 /** @public Execution contract for the platform adapters. */
 export interface ResolvedImageJob {

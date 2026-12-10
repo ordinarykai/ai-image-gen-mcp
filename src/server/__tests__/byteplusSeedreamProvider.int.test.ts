@@ -2,13 +2,17 @@ import fs, { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { geminiImageProvider } from '../../api/gemini/capabilities.js'
 import { buildGeminiBody } from '../../api/gemini/geminiRequest.js'
 import { seedreamImageProvider } from '../../api/seedream/capabilities.js'
+import {
+  assertPublishedImageFits,
+  buildPublishedImageResponse,
+} from '../../business/responseBuilder.js'
 import { grayscalePngFixture, imageFixture } from '../../tests/helpers/imageFixtures.js'
 import {
   expectArray,
@@ -18,6 +22,7 @@ import {
   parseToolPayload,
   readPath,
 } from '../../tests/helpers/inspect.js'
+import { IMAGE_REQUEST_TIMEOUT_MS } from '../../types/image.js'
 import { createProductionImageProviderRegistry } from '../imageProviderRegistry.js'
 import { createMCPServer } from '../mcpServer.js'
 
@@ -192,9 +197,17 @@ describe.each(PLATFORMS)('$id MCP loopback matrix', (platform) => {
     }
   }
 
-  function instance(model: string = platform.model): ReturnType<typeof createMCPServer> {
+  function instance(
+    model: string = platform.model,
+    directory = outputDir
+  ): ReturnType<typeof createMCPServer> {
     const registry = createProductionImageProviderRegistry()
-    return createMCPServer({}, registry.bind({ ...instanceEnv(), IMAGE_MODEL: model }), registry)
+    const binding = registry.bind({
+      ...instanceEnv(),
+      IMAGE_MODEL: model,
+      IMAGE_OUTPUT_DIR: directory,
+    })
+    return createMCPServer({}, binding, registry)
   }
 
   it.each([
@@ -318,6 +331,69 @@ describe.each(PLATFORMS)('$id MCP loopback matrix', (platform) => {
     })
     expect(await readFile(join(outputDir, 'poster.jpeg'))).toEqual(image)
   })
+
+  if (platform.id === 'openai') {
+    it('publishes default PNG when the unused JPEG reference would exceed the tool budget', async () => {
+      const segment = '图'.repeat(62)
+      const parent = join(outputDir, segment, segment, segment)
+      const png = {
+        fileName: 'poster.png',
+        fileUri: pathToFileURL(join(parent, 'poster.png')).href,
+        mimeType: 'image/png',
+        provider: platform.id,
+        model: platform.model,
+        processingTime: IMAGE_REQUEST_TIMEOUT_MS,
+      }
+      const base = buildPublishedImageResponse(png)
+      const padding = 2048 - Buffer.byteLength(JSON.stringify(base), 'utf8') - 2
+      const directory = join(
+        parent,
+        'a'.repeat(Math.floor(padding / 2)),
+        'b'.repeat(Math.ceil(padding / 2))
+      )
+      const path = join(directory, 'poster.png')
+      const fileUri = pathToFileURL(path).href
+      expect(() => assertPublishedImageFits({ ...png, fileUri })).not.toThrow()
+      expect(() =>
+        assertPublishedImageFits({
+          ...png,
+          fileName: 'poster.jpg',
+          fileUri: pathToFileURL(join(directory, 'poster.jpg')).href,
+          mimeType: 'image/jpeg',
+        })
+      ).toThrow('The image file reference is too long.')
+
+      const result = await instance(platform.model, directory).callTool('generate_image', {
+        prompt: 'test',
+        fileName: 'poster.webp',
+      })
+      expect(result.isError, JSON.stringify(result)).toBe(false)
+      expect(Buffer.byteLength(JSON.stringify(result), 'utf8')).toBeLessThanOrEqual(2048)
+      expect(readPath(parseToolPayload(result), 'resource')).toEqual({
+        uri: fileUri,
+        name: 'poster.png',
+        mimeType: 'image/png',
+      })
+      expect(calls).toHaveLength(1)
+      const call = expectDefined(calls[0], 'PNG request')
+      expect(parseJsonObject(call.bytes.toString('utf8'))).toMatchObject({ output_format: 'png' })
+      expect(await readFile(path)).toEqual(PNG)
+    })
+  } else {
+    it('publishes the returned JPEG when the platform chooses the format', async () => {
+      image = imageFixture('jpeg')
+      imageMimeType = 'image/jpeg'
+      const result = await instance().callTool('generate_image', {
+        prompt: 'test',
+        fileName: 'poster',
+      })
+      expect(result.isError).toBe(false)
+      expect(await readFile(join(outputDir, 'poster.jpg'))).toEqual(image)
+      const body = parseJsonObject(expectDefined(calls[0], 'image request').bytes.toString('utf8'))
+      expect(readPath(body['generationConfig'] ?? {}, 'responseFormat')).toBeUndefined()
+      expect(body['output_format']).toBeUndefined()
+    })
+  }
 
   it('preserves a 4,000-code-point prompt and rejects 4,001 before HTTP', async () => {
     const server = instance()

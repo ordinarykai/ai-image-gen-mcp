@@ -1,0 +1,1713 @@
+{
+  "baselineRevision": "acdacd4",
+  "candidateTask": "T080",
+  "node": "v22.23.4",
+  "machine": {
+    "platform": "win32",
+    "release": "10.0.26300",
+    "arch": "x64",
+    "cpu": "11th Gen Intel(R) Core(TM) i5-11300H @ 3.10GHz"
+  },
+  "model": "gpt-image-2.6-flare",
+  "quality": "low",
+  "fixtures": [
+    {
+      "name": "reference-1.png",
+      "bytes": 2097152,
+      "sha256": "306c6361ecf9d6294c592eb5c1b2401a00c600109d05d57d16792478cb9b3f1a"
+    },
+    {
+      "name": "reference-2.png",
+      "bytes": 2097152,
+      "sha256": "75876f87df5ad4123333366495196dd8bd65c267d84d31cf9fe334ff08eb65cf"
+    },
+    {
+      "name": "reference-3.png",
+      "bytes": 2097152,
+      "sha256": "4a4e7786d0bed30c5621c3713cded68901362d7eae9cfcad34cdc2a6f1b74484"
+    },
+    {
+      "name": "reference-4.png",
+      "bytes": 2097152,
+      "sha256": "2558db483bafe86bb2c56bb62a5260b8bf3fd31419183bad13d399e7c556e4c4"
+    },
+    {
+      "name": "reference-5.png",
+      "bytes": 2097152,
+      "sha256": "3494bc0d48468d75b440947a7efa8edde498699f42493e8cf58e457c2ddc13e1"
+    },
+    {
+      "name": "reference-6.png",
+      "bytes": 2097152,
+      "sha256": "16fe292fb3aef36887ac73175417559ec6a3f970bf10aa401044420290e9b883"
+    },
+    {
+      "name": "reference-7.png",
+      "bytes": 2097152,
+      "sha256": "5da254c8d36af39f036acad3717159989b5d138f1df940419f0516e6e58e6da4"
+    },
+    {
+      "name": "reference-8.png",
+      "bytes": 2097152,
+      "sha256": "f630359abf1f1233dff73869df1478b50a74fa97855da60734516389b5962ea6"
+    }
+  ],
+  "responseSha256": "451e0ca010c16f83dc2ff65c05274374dd72c2edf812a02c09134145bbf8ab9d",
+  "baseline": {
+    "version": "0.21.0",
+    "entrySha256": "d3a1773e270a718198d6b7887dede7f89eff7ee147b9db630fdc2829fc9d6fcc",
+    "groups": {
+      "1": {
+        "peakRssMedian": 148658176,
+        "coldStartMedian": 295.75024999999846,
+        "p50Ms": 245.16720000000169,
+        "p95Ms": 431.20630000000165,
+        "success": 10,
+        "total": 10,
+        "samples": [
+          {
+            "success": 1,
+            "total": 1,
+            "coldStartMs": 319.948,
+            "durationMs": 282.36440000000005,
+            "peakRss": 147992576,
+            "sampledPeakRss": 147075072,
+            "waitMs": null,
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 282.35500000000013
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          },
+          {
+            "success": 1,
+            "total": 1,
+            "coldStartMs": 298.1044999999999,
+            "durationMs": 238.7502000000004,
+            "peakRss": 148631552,
+            "sampledPeakRss": 144936960,
+            "waitMs": null,
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 238.74089999999978
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          },
+          {
+            "success": 1,
+            "total": 1,
+            "coldStartMs": 290.4883,
+            "durationMs": 242.29119999999966,
+            "peakRss": 147427328,
+            "sampledPeakRss": 137412608,
+            "waitMs": null,
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 242.27350000000024
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          },
+          {
+            "success": 1,
+            "total": 1,
+            "coldStartMs": 301.1876999999986,
+            "durationMs": 239.38160000000062,
+            "peakRss": 147828736,
+            "sampledPeakRss": 146354176,
+            "waitMs": null,
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 239.37690000000111
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          },
+          {
+            "success": 1,
+            "total": 1,
+            "coldStartMs": 399.71860000000015,
+            "durationMs": 245.1739000000016,
+            "peakRss": 156901376,
+            "sampledPeakRss": 156332032,
+            "waitMs": null,
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 245.16720000000169
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          },
+          {
+            "success": 1,
+            "total": 1,
+            "coldStartMs": 274.2435999999998,
+            "durationMs": 254.22290000000066,
+            "peakRss": 156291072,
+            "sampledPeakRss": 156037120,
+            "waitMs": null,
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 254.21839999999975
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          },
+          {
+            "success": 1,
+            "total": 1,
+            "coldStartMs": 267.22450000000026,
+            "durationMs": 240.41929999999775,
+            "peakRss": 148684800,
+            "sampledPeakRss": 146907136,
+            "waitMs": null,
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 240.41159999999945
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          },
+          {
+            "success": 1,
+            "total": 1,
+            "coldStartMs": 284.0541000000012,
+            "durationMs": 250.83699999999953,
+            "peakRss": 156639232,
+            "sampledPeakRss": 156008448,
+            "waitMs": null,
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 250.8331999999973
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          },
+          {
+            "success": 1,
+            "total": 1,
+            "coldStartMs": 293.395999999997,
+            "durationMs": 431.21150000000125,
+            "peakRss": 156631040,
+            "sampledPeakRss": 156000256,
+            "waitMs": null,
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 431.20630000000165
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          },
+          {
+            "success": 1,
+            "total": 1,
+            "coldStartMs": 303.8878999999979,
+            "durationMs": 388.64930000000095,
+            "peakRss": 148180992,
+            "sampledPeakRss": 146907136,
+            "waitMs": null,
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 388.64560000000347
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          }
+        ]
+      },
+      "4": {
+        "peakRssMedian": 362088448,
+        "coldStartMedian": 292.65180000000146,
+        "p50Ms": 335.5736000000006,
+        "p95Ms": 478.7963999999997,
+        "success": 40,
+        "total": 40,
+        "samples": [
+          {
+            "success": 4,
+            "total": 4,
+            "coldStartMs": 333.12110000000007,
+            "durationMs": 479.53189999999995,
+            "peakRss": 347602944,
+            "sampledPeakRss": 347594752,
+            "waitMs": null,
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 479.52779999999984
+              },
+              {
+                "success": true,
+                "latencyMs": 479.5236
+              },
+              {
+                "success": true,
+                "latencyMs": 471.3438000000001
+              },
+              {
+                "success": true,
+                "latencyMs": 478.7963999999997
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          },
+          {
+            "success": 4,
+            "total": 4,
+            "coldStartMs": 285.7483999999995,
+            "durationMs": 331.78340000000026,
+            "peakRss": 362352640,
+            "sampledPeakRss": 362323968,
+            "waitMs": null,
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 331.77480000000014
+              },
+              {
+                "success": true,
+                "latencyMs": 331.77400000000034
+              },
+              {
+                "success": true,
+                "latencyMs": 331.77580000000034
+              },
+              {
+                "success": true,
+                "latencyMs": 331.52260000000024
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          },
+          {
+            "success": 4,
+            "total": 4,
+            "coldStartMs": 279.59270000000015,
+            "durationMs": 335.5767000000005,
+            "peakRss": 364527616,
+            "sampledPeakRss": 360075264,
+            "waitMs": null,
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 335.4893000000002
+              },
+              {
+                "success": true,
+                "latencyMs": 335.4883
+              },
+              {
+                "success": true,
+                "latencyMs": 335.5736000000006
+              },
+              {
+                "success": true,
+                "latencyMs": 335.3033000000005
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          },
+          {
+            "success": 4,
+            "total": 4,
+            "coldStartMs": 354.1316999999999,
+            "durationMs": 353.0857999999989,
+            "peakRss": 356593664,
+            "sampledPeakRss": 352346112,
+            "waitMs": null,
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 352.4845999999998
+              },
+              {
+                "success": true,
+                "latencyMs": 349.0715999999993
+              },
+              {
+                "success": true,
+                "latencyMs": 353.0809999999983
+              },
+              {
+                "success": true,
+                "latencyMs": 349.0695999999989
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          },
+          {
+            "success": 4,
+            "total": 4,
+            "coldStartMs": 282.9207999999999,
+            "durationMs": 325.9887999999992,
+            "peakRss": 363466752,
+            "sampledPeakRss": 362504192,
+            "waitMs": null,
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 325.98439999999937
+              },
+              {
+                "success": true,
+                "latencyMs": 324.4547999999995
+              },
+              {
+                "success": true,
+                "latencyMs": 324.53259999999864
+              },
+              {
+                "success": true,
+                "latencyMs": 324.58950000000004
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          },
+          {
+            "success": 4,
+            "total": 4,
+            "coldStartMs": 278.14849999999933,
+            "durationMs": 327.3953999999994,
+            "peakRss": 365277184,
+            "sampledPeakRss": 364462080,
+            "waitMs": null,
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 327.30059999999867
+              },
+              {
+                "success": true,
+                "latencyMs": 327.3014999999996
+              },
+              {
+                "success": true,
+                "latencyMs": 327.3928999999989
+              },
+              {
+                "success": true,
+                "latencyMs": 327.09319999999934
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          },
+          {
+            "success": 4,
+            "total": 4,
+            "coldStartMs": 291.5376000000033,
+            "durationMs": 349.4853000000003,
+            "peakRss": 375042048,
+            "sampledPeakRss": 375042048,
+            "waitMs": null,
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 349.48179999999775
+              },
+              {
+                "success": true,
+                "latencyMs": 349.1463999999978
+              },
+              {
+                "success": true,
+                "latencyMs": 349.35159999999814
+              },
+              {
+                "success": true,
+                "latencyMs": 349.48119999999835
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          },
+          {
+            "success": 4,
+            "total": 4,
+            "coldStartMs": 293.7659999999996,
+            "durationMs": 360.5705999999991,
+            "peakRss": 354910208,
+            "sampledPeakRss": 348499968,
+            "waitMs": null,
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 359.3126000000011
+              },
+              {
+                "success": true,
+                "latencyMs": 360.5624000000025
+              },
+              {
+                "success": true,
+                "latencyMs": 354.63210000000254
+              },
+              {
+                "success": true,
+                "latencyMs": 359.3107999999993
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          },
+          {
+            "success": 4,
+            "total": 4,
+            "coldStartMs": 310.6408999999985,
+            "durationMs": 404.40160000000105,
+            "peakRss": 346095616,
+            "sampledPeakRss": 343994368,
+            "waitMs": null,
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 392.1729000000014
+              },
+              {
+                "success": true,
+                "latencyMs": 404.39470000000074
+              },
+              {
+                "success": true,
+                "latencyMs": 397.4415000000008
+              },
+              {
+                "success": true,
+                "latencyMs": 392.16779999999926
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          },
+          {
+            "success": 4,
+            "total": 4,
+            "coldStartMs": 420.8177999999971,
+            "durationMs": 329.4943999999996,
+            "peakRss": 361824256,
+            "sampledPeakRss": 360431616,
+            "waitMs": null,
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 329.4917999999998
+              },
+              {
+                "success": true,
+                "latencyMs": 329.34779999999955
+              },
+              {
+                "success": true,
+                "latencyMs": 329.4459999999999
+              },
+              {
+                "success": true,
+                "latencyMs": 329.4465999999993
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778952,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "coldStartMedian": 293.5809999999983
+  },
+  "candidate": {
+    "version": "0.21.0",
+    "entrySha256": "33cbf9558a0062ba47970a2726b55b9b25e1e2643360774e79d13d3c83018a82",
+    "groups": {
+      "1": {
+        "peakRssMedian": 97034240,
+        "coldStartMedian": 267.97735000000057,
+        "p50Ms": 255.80660000000034,
+        "p95Ms": 294.0070000000014,
+        "success": 10,
+        "total": 10,
+        "samples": [
+          {
+            "success": 1,
+            "total": 1,
+            "coldStartMs": 273.634,
+            "durationMs": 265.8713,
+            "peakRss": 96845824,
+            "sampledPeakRss": 96645120,
+            "waitMs": [
+              0
+            ],
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 265.8659
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778727,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          },
+          {
+            "success": 1,
+            "total": 1,
+            "coldStartMs": 302.34550000000036,
+            "durationMs": 255.8161,
+            "peakRss": 97116160,
+            "sampledPeakRss": 96968704,
+            "waitMs": [
+              0
+            ],
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 255.80660000000034
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778727,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          },
+          {
+            "success": 1,
+            "total": 1,
+            "coldStartMs": 267.60069999999996,
+            "durationMs": 268.54240000000027,
+            "peakRss": 97472512,
+            "sampledPeakRss": 97263616,
+            "waitMs": [
+              0
+            ],
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 268.53670000000056
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778742,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          },
+          {
+            "success": 1,
+            "total": 1,
+            "coldStartMs": 268.3540000000012,
+            "durationMs": 240.0607,
+            "peakRss": 96952320,
+            "sampledPeakRss": 96423936,
+            "waitMs": [
+              0
+            ],
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 240.04349999999977
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778742,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          },
+          {
+            "success": 1,
+            "total": 1,
+            "coldStartMs": 262.9272000000001,
+            "durationMs": 229.05339999999887,
+            "peakRss": 97304576,
+            "sampledPeakRss": 97263616,
+            "waitMs": [
+              0
+            ],
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 229.04669999999896
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778727,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          },
+          {
+            "success": 1,
+            "total": 1,
+            "coldStartMs": 266.6363000000001,
+            "durationMs": 264.39750000000095,
+            "peakRss": 96514048,
+            "sampledPeakRss": 96333824,
+            "waitMs": [
+              0
+            ],
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 264.39140000000043
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778742,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          },
+          {
+            "success": 1,
+            "total": 1,
+            "coldStartMs": 261.20560000000114,
+            "durationMs": 283.3849999999984,
+            "peakRss": 96915456,
+            "sampledPeakRss": 96698368,
+            "waitMs": [
+              0
+            ],
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 283.3761999999988
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778742,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          },
+          {
+            "success": 1,
+            "total": 1,
+            "coldStartMs": 278.5028999999995,
+            "durationMs": 240.95899999999892,
+            "peakRss": 97243136,
+            "sampledPeakRss": 96759808,
+            "waitMs": [
+              0
+            ],
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 240.95349999999962
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778712,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          },
+          {
+            "success": 1,
+            "total": 1,
+            "coldStartMs": 446.057499999999,
+            "durationMs": 294.0115000000005,
+            "peakRss": 97591296,
+            "sampledPeakRss": 97476608,
+            "waitMs": [
+              0
+            ],
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 294.0070000000014
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778727,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          },
+          {
+            "success": 1,
+            "total": 1,
+            "coldStartMs": 254.0597999999991,
+            "durationMs": 218.89870000000155,
+            "peakRss": 94945280,
+            "sampledPeakRss": 94736384,
+            "waitMs": [
+              0
+            ],
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 218.89530000000013
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778742,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          }
+        ]
+      },
+      "4": {
+        "peakRssMedian": 163012608,
+        "coldStartMedian": 279.16595000000143,
+        "p50Ms": 313.2201,
+        "p95Ms": 402.57860000000073,
+        "success": 40,
+        "total": 40,
+        "samples": [
+          {
+            "success": 4,
+            "total": 4,
+            "coldStartMs": 287.99260000000004,
+            "durationMs": 414.28909999999996,
+            "peakRss": 162885632,
+            "sampledPeakRss": 162537472,
+            "waitMs": [
+              0,
+              0,
+              262.80359999999996,
+              292.0411
+            ],
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 313.2201
+              },
+              {
+                "success": true,
+                "latencyMs": 283.1097
+              },
+              {
+                "success": true,
+                "latencyMs": 414.2808
+              },
+              {
+                "success": true,
+                "latencyMs": 365.09310000000005
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778742,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778727,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778742,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778742,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          },
+          {
+            "success": 4,
+            "total": 4,
+            "coldStartMs": 271.6319999999996,
+            "durationMs": 323.5703999999996,
+            "peakRss": 162877440,
+            "sampledPeakRss": 160772096,
+            "waitMs": [
+              0,
+              0,
+              234.22719999999998,
+              235.47709999999998
+            ],
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 252.6876999999995
+              },
+              {
+                "success": true,
+                "latencyMs": 252.27739999999994
+              },
+              {
+                "success": true,
+                "latencyMs": 316.7631000000001
+              },
+              {
+                "success": true,
+                "latencyMs": 323.5596999999998
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778727,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778727,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778742,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778742,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          },
+          {
+            "success": 4,
+            "total": 4,
+            "coldStartMs": 261.97010000000046,
+            "durationMs": 348.5601999999999,
+            "peakRss": 162816000,
+            "sampledPeakRss": 162164736,
+            "waitMs": [
+              0,
+              0,
+              237.4935,
+              239.15679999999998
+            ],
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 254.96299999999974
+              },
+              {
+                "success": true,
+                "latencyMs": 348.5540000000001
+              },
+              {
+                "success": true,
+                "latencyMs": 338.21299999999974
+              },
+              {
+                "success": true,
+                "latencyMs": 255.22839999999997
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778742,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778742,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778742,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778727,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          },
+          {
+            "success": 4,
+            "total": 4,
+            "coldStartMs": 269.0478999999996,
+            "durationMs": 362.16170000000056,
+            "peakRss": 163262464,
+            "sampledPeakRss": 162148352,
+            "waitMs": [
+              0,
+              0,
+              253.0813,
+              255.4182
+            ],
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 270.83179999999993
+              },
+              {
+                "success": true,
+                "latencyMs": 269.3688000000002
+              },
+              {
+                "success": true,
+                "latencyMs": 329.2498000000014
+              },
+              {
+                "success": true,
+                "latencyMs": 362.15560000000005
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778742,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778742,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778742,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778742,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          },
+          {
+            "success": 4,
+            "total": 4,
+            "coldStartMs": 325.0676999999996,
+            "durationMs": 362.65999999999985,
+            "peakRss": 162852864,
+            "sampledPeakRss": 157450240,
+            "waitMs": [
+              0,
+              0,
+              257.55620000000005,
+              258.9185
+            ],
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 359.5529000000006
+              },
+              {
+                "success": true,
+                "latencyMs": 274.7600000000002
+              },
+              {
+                "success": true,
+                "latencyMs": 275.0018999999993
+              },
+              {
+                "success": true,
+                "latencyMs": 362.65679999999884
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778742,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778742,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778742,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778742,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          },
+          {
+            "success": 4,
+            "total": 4,
+            "coldStartMs": 257.5046000000002,
+            "durationMs": 348.2963,
+            "peakRss": 163438592,
+            "sampledPeakRss": 160395264,
+            "waitMs": [
+              0,
+              0,
+              244.10789999999997,
+              245.4292
+            ],
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 315.8173999999999
+              },
+              {
+                "success": true,
+                "latencyMs": 261.6934999999994
+              },
+              {
+                "success": true,
+                "latencyMs": 261.2471999999998
+              },
+              {
+                "success": true,
+                "latencyMs": 348.29299999999967
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778727,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778742,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778742,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778757,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          },
+          {
+            "success": 4,
+            "total": 4,
+            "coldStartMs": 286.69990000000325,
+            "durationMs": 382.16719999999987,
+            "peakRss": 163221504,
+            "sampledPeakRss": 163123200,
+            "waitMs": [
+              0,
+              0,
+              248.73839999999996,
+              267.43320000000006
+            ],
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 288.1720999999998
+              },
+              {
+                "success": true,
+                "latencyMs": 382.16339999999764
+              },
+              {
+                "success": true,
+                "latencyMs": 280.78609999999753
+              },
+              {
+                "success": true,
+                "latencyMs": 338.14689999999973
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778742,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778742,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778742,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778742,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          },
+          {
+            "success": 4,
+            "total": 4,
+            "coldStartMs": 271.3627000000015,
+            "durationMs": 356.3181000000004,
+            "peakRss": 163409920,
+            "sampledPeakRss": 161972224,
+            "waitMs": [
+              0,
+              0,
+              248.6069,
+              266.399
+            ],
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 283.18269999999757
+              },
+              {
+                "success": true,
+                "latencyMs": 275.0213999999978
+              },
+              {
+                "success": true,
+                "latencyMs": 356.313900000001
+              },
+              {
+                "success": true,
+                "latencyMs": 349.0712999999996
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778727,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778727,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778727,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778727,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          },
+          {
+            "success": 4,
+            "total": 4,
+            "coldStartMs": 318.1704000000027,
+            "durationMs": 411.2917000000016,
+            "peakRss": 162856960,
+            "sampledPeakRss": 161415168,
+            "waitMs": [
+              0,
+              0,
+              282.81510000000003,
+              285.76930000000004
+            ],
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 411.28700000000026
+              },
+              {
+                "success": true,
+                "latencyMs": 300.20540000000256
+              },
+              {
+                "success": true,
+                "latencyMs": 301.20900000000256
+              },
+              {
+                "success": true,
+                "latencyMs": 402.57860000000073
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778742,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778742,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778742,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778742,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          },
+          {
+            "success": 4,
+            "total": 4,
+            "coldStartMs": 314.8027000000002,
+            "durationMs": 393.09760000000097,
+            "peakRss": 163139584,
+            "sampledPeakRss": 159535104,
+            "waitMs": [
+              0,
+              0,
+              284.3917,
+              285.6634
+            ],
+            "calls": [
+              {
+                "success": true,
+                "latencyMs": 388.293700000002
+              },
+              {
+                "success": true,
+                "latencyMs": 305.83660000000236
+              },
+              {
+                "success": true,
+                "latencyMs": 393.0941000000021
+              },
+              {
+                "success": true,
+                "latencyMs": 305.7363000000005
+              }
+            ],
+            "upstream": [
+              {
+                "bytes": 16778742,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778757,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778742,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              },
+              {
+                "bytes": 16778742,
+                "model": "gpt-image-2.6-flare",
+                "quality": "low",
+                "valid": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "coldStartMedian": 271.49735000000055
+  },
+  "allRequestsSucceeded": true,
+  "observedEveryAdmission": true,
+  "thresholds": {
+    "singlePeakRss": 1,
+    "concurrentPeakRss": 0.8,
+    "coldStart": 1.1
+  },
+  "ratios": {
+    "singlePeakRss": 0.6527339606265585,
+    "concurrentPeakRss": 0.4502010735233398,
+    "coldStart": 0.9247783405601933
+  },
+  "verdict": "PASS"
+}

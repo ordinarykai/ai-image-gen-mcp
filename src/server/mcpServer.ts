@@ -18,14 +18,24 @@ import {
   validateGenerateImageRequest,
 } from '../business/inputValidator.js'
 import { RequestBudget } from '../business/requestBudget.js'
-import type { LoadedImageReference, ReferenceDescriptor } from '../types/image.js'
+import type {
+  ImageMimeType,
+  LoadedImageReference,
+  OutputPlan,
+  ReferenceDescriptor,
+} from '../types/image.js'
 import {
   IMAGE_REQUEST_TIMEOUT_MS,
   MAX_IMAGE_SIZE,
   MAX_OUTPUT_IMAGE_BYTES,
   MAX_TOTAL_REFERENCE_BYTES,
 } from '../types/image.js'
-import type { MCPServerConfig, McpToolResponse } from '../types/mcp.js'
+import type {
+  GenerateImageRequest,
+  ImageOutputFormat,
+  MCPServerConfig,
+  McpToolResponse,
+} from '../types/mcp.js'
 import { unwrapOrThrow } from '../types/result.js'
 import { PublicImageError } from '../utils/errors.js'
 import { ErrorHandler } from './errorHandler.js'
@@ -121,6 +131,24 @@ export class MCPServerImpl {
     }
   }
 
+  private planImageOutput(
+    request: GenerateImageRequest,
+    mimeTypes: readonly ImageMimeType[],
+    defaultOutputFormat?: ImageOutputFormat
+  ): OutputPlan {
+    return createOutputPlan({
+      outputDir: this.binding.config.outputDir,
+      ...(request.fileName && { fileName: request.fileName }),
+      ...(request.outputFormat && { outputFormat: request.outputFormat }),
+      ...(defaultOutputFormat && { defaultOutputFormat }),
+      responseMimeTypes: request.transparentBackground
+        ? mimeTypes.filter((mimeType) => mimeType === 'image/png')
+        : mimeTypes,
+      provider: this.binding.config.provider,
+      model: this.binding.config.model,
+    })
+  }
+
   private async generateImage(args: unknown, callerSignal?: AbortSignal): Promise<McpToolResponse> {
     const reservation = this.budget.reserve({
       ...(callerSignal && { signal: callerSignal }),
@@ -130,18 +158,6 @@ export class MCPServerImpl {
         validateGenerateImageRequest(args, this.binding.capabilities, this.binding.nativeVariables)
       )
       const request = validated.request
-      const format = request.outputFormat
-      const mimeTypes = this.binding.capabilities[validated.operation]?.responseMimeTypes ?? []
-      const output = createOutputPlan({
-        outputDir: this.binding.config.outputDir,
-        ...(request.fileName && { fileName: request.fileName }),
-        ...(format && { outputFormat: format }),
-        responseMimeTypes: request.transparentBackground
-          ? mimeTypes.filter((mimeType) => mimeType === 'image/png')
-          : mimeTypes,
-        provider: this.binding.config.provider,
-        model: this.binding.config.model,
-      })
       reservation.checkActive()
       const inputPaths = request.inputImagePaths ?? []
       const allowedMimeTypes = this.binding.capabilities.edit?.referenceMimeTypes ?? []
@@ -159,6 +175,9 @@ export class MCPServerImpl {
       const prepared = unwrapOrThrow(
         this.binding.preflight({ request, operation: validated.operation, references: descriptors })
       )
+      const format = request.outputFormat ?? prepared.outputFormat
+      const mimeTypes = this.binding.capabilities[validated.operation]?.responseMimeTypes ?? []
+      const output = this.planImageOutput(request, mimeTypes, prepared.outputFormat)
       const lease = await reservation.admit(totalBytes)
       // Reopen and verify identity, size and actual format within the reserved budget.
       const references: LoadedImageReference[] = []
@@ -173,7 +192,7 @@ export class MCPServerImpl {
         nativeParams: prepared,
         references,
         output,
-        ...(request.outputFormat && { outputFormat: request.outputFormat }),
+        ...(format && { outputFormat: format }),
         signal: lease.signal,
       })
       lease.checkActive()
