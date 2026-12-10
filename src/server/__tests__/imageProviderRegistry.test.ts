@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ImageProvider, ModelCapabilities } from '../../api/imageClient.js'
 import { imageFixture } from '../../tests/helpers/imageFixtures.js'
 import { Ok } from '../../types/result.js'
-import { createImageProviderRegistry } from '../imageProviderRegistry.js'
+import {
+  createImageProviderRegistry,
+  createProductionImageProviderRegistry,
+} from '../imageProviderRegistry.js'
 
 const capabilities: ModelCapabilities = {
   generate: {
@@ -34,6 +37,23 @@ const registry = createImageProviderRegistry([
 ])
 
 describe('image provider registry', () => {
+  it.each([
+    ['openai', 'gpt-image-2.6-flare'],
+    ['gemini', 'gemini-nano-banana-3'],
+    ['seedream', 'dola-seedream-5-0-pro-260628'],
+  ])('validates model and deployment identifiers for %s at binding', (provider, model) => {
+    const production = createProductionImageProviderRegistry()
+    const config = { IMAGE_PROVIDER: provider, IMAGE_MODEL: model, IMAGE_API_KEY: 'test-key' }
+    expect(production.bind(config).config.model).toBe(model)
+    const alias = { ...config, IMAGE_MODEL: 'relay-image', IMAGE_MODEL_PROFILE: model }
+    expect(production.bind(alias).config.model).toBe('relay-image')
+    for (const invalid of ['a/b', 'a\\b', 'a?b', 'a#b', 'a b']) {
+      expect(() => production.bind({ ...alias, IMAGE_MODEL: invalid })).toThrow(
+        /^Invalid IMAGE_MODEL$/u
+      )
+    }
+  })
+
   it('binds known models and capability defaults without loading the transport', () => {
     const binding = registry.bind(env)
     expect(binding.config.capabilityProfile).toBe('test-profile')

@@ -3,7 +3,8 @@ import type { InstanceConfig, NormalizedImage } from '../../types/image.js'
 import type { GenerateImageRequest } from '../../types/mcp.js'
 import type { Result } from '../../types/result.js'
 import { Err, Ok } from '../../types/result.js'
-import { ConfigError, PublicImageError } from '../../utils/errors.js'
+import { validateModelIdentifier } from '../../utils/config.js'
+import { PublicImageError } from '../../utils/errors.js'
 import { getMimeTypeForOutputFormat } from '../../utils/mimeUtils.js'
 import {
   classifyImageStatus,
@@ -89,17 +90,7 @@ export const openAIImageProvider: ImageProvider = {
     ['gpt-image-2.5-sunburst', capabilities25],
   ]),
   nativeVariables: { OPENAI_IMAGE_QUALITY: 'quality' },
-  validateConfig(config: InstanceConfig): Result<void, ConfigError> {
-    if (/[/\\?#\s]/u.test(config.model)) {
-      return Err(
-        new ConfigError(
-          'Invalid IMAGE_MODEL',
-          'Use a model or deployment identifier without URL delimiters or whitespace.'
-        )
-      )
-    }
-    return Ok(undefined)
-  },
+  validateConfig: validateModelIdentifier,
   preflight(
     config: InstanceConfig,
     boundCapabilities: ModelCapabilities,

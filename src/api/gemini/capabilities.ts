@@ -3,7 +3,8 @@ import type { InstanceConfig, NormalizedImage } from '../../types/image.js'
 import { MAX_IMAGE_SIZE, MAX_TOTAL_REFERENCE_BYTES } from '../../types/image.js'
 import type { Result } from '../../types/result.js'
 import { Err, Ok } from '../../types/result.js'
-import { ConfigError, PublicImageError } from '../../utils/errors.js'
+import { validateModelIdentifier } from '../../utils/config.js'
+import { PublicImageError } from '../../utils/errors.js'
 import { getMimeTypeForOutputFormat } from '../../utils/mimeUtils.js'
 import { extractStatusCode, UpstreamImageError } from '../errorClassification.js'
 import type { ImageJobPreflight, ImageProvider, ModelCapabilities } from '../imageClient.js'
@@ -143,17 +144,7 @@ export const geminiImageProvider: ImageProvider = {
     ['gemini-2.5-flash-image', capabilitiesFlash25],
   ]),
   nativeVariables: { GEMINI_THINKING_LEVEL: 'thinkingLevel' },
-  validateConfig(config: InstanceConfig): Result<void, ConfigError> {
-    if (/[/\\?#\s]/u.test(config.model)) {
-      return Err(
-        new ConfigError(
-          'Invalid IMAGE_MODEL',
-          'Use a model or deployment identifier without URL delimiters or whitespace.'
-        )
-      )
-    }
-    return Ok(undefined)
-  },
+  validateConfig: validateModelIdentifier,
   preflight(
     config: InstanceConfig,
     boundCapabilities: ModelCapabilities,

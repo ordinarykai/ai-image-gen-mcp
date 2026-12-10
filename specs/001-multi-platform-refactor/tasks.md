@@ -168,3 +168,9 @@ Phase 8 为串行收敛阶段，不参与故事并行；汇合点为 T042–T044
 - [X] T075 HIGH — 在 `src/api/seedream/capabilities.ts` 和 `src/api/seedream/seedreamImageClient.ts` 让合法透明编辑在省略 `outputFormat` 时仍发送原生 PNG 选项。保留普通调用的上游格式默认行为，同步 `docs/providers/seedream.md`，用回环上游验证实际请求及带透明信息的 PNG 文件 per FR-007 / US4/AC6 / T027 / T054 (partial)
 - [X] T076 HIGH — 在 `src/business/inputValidator.ts` 和平台绑定中按所选模型的原生质量能力生成旧 `quality` 的迁移指引。OpenAI 指向 `OPENAI_IMAGE_QUALITY`，缺少原生质量选项的模型指引删除旧字段。覆盖 Gemini 2.5 Flash Image 和 Seedream，验证诊断简短且上游零调用 per FR-003 / US1/AC4 / T012 / T013 (partial)
 - [X] T077 MEDIUM — 在 `src/business/fileManager.ts` 为参考图路径无法解析或预检阶段无法打开的情况提供序号、可公开的原因与具体改法。扩展 `src/server/__tests__/requestBoundaries.int.test.ts` 中第二张参考图缺失的回归，核对零上游调用、2 KiB 上限及路径和底层异常不进入结果 per FR-010 / US2/AC2 / T016 / T063 (partial)
+
+## Phase 13: Convergence
+
+- [X] T078 CRITICAL — 集中 `src/api/openai/capabilities.ts`、`src/api/gemini/capabilities.ts` 和 `src/api/seedream/capabilities.ts` 重复的模型标识字符校验与安全诊断，保留平台独有的配置校验边界。以配置回归验证三个平台注册模型及合法别名仍可绑定，含 URL 分隔符或内部空白的标识均在调用上游前被拒绝 per Constitution I / FR-001 / FR-005 / T004 / T009 (contradicts)
+- [ ] T079 CRITICAL — 让 `src/api/gemini/capabilities.ts` 和 `src/api/seedream/capabilities.ts` 的 HTTP 状态回退复用 `src/api/errorClassification.ts` 的共享状态映射，清理共享 fetch 已负责处理的重复非成功状态分支。保留各平台对响应结构的检查，验证 401、403、429 及其他失败状态仍返回有界的分类诊断且无文件发布 per Constitution I / FR-005 / FR-010 / T005 / T045 (contradicts)
+- [ ] T080 HIGH — 让 `src/server/mcpServer.ts` 与 `src/business/fileManager.ts` 按平台预检确定的实际候选格式规划输出，复用 OpenAI 绑定的 PNG 默认值构造上游请求并验证发布。回归省略格式时 PNG 文件引用符合 2 KiB 上限而 JPEG 候选超限的调用，核对 PNG 正常保存，保留显式 JPEG、透明输出及按实际上游格式保存的行为 per FR-007 / FR-009 / US2/AC1 / T007 / T014 / T054 (partial)

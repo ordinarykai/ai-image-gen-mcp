@@ -22,6 +22,21 @@ const LEGACY_IMAGE_SETTINGS = {
   SKIP_PROMPT_ENHANCEMENT: 'Remove SKIP_PROMPT_ENHANCEMENT and prepare prompts in the client.',
 }
 
+/** Validate identifiers for adapters that require a single model or deployment name. */
+export function validateModelIdentifier(
+  config: Pick<InstanceConfig, 'model'>
+): Result<void, ConfigError> {
+  if (/[/\\?#\s]/u.test(config.model)) {
+    return Err(
+      new ConfigError(
+        'Invalid IMAGE_MODEL',
+        'Use a model or deployment identifier without URL delimiters or whitespace.'
+      )
+    )
+  }
+  return Ok(undefined)
+}
+
 /** @public Also checks provider-owned default endpoints when binding an instance. */
 export function parseImageBaseUrl(value: string): string {
   const url = URL.parse(value)
