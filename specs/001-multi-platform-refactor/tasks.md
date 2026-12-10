@@ -157,7 +157,7 @@ Phase 8 为串行收敛阶段，不参与故事并行；汇合点为 T042–T044
 - [X] T067 CRITICAL — 移除 `src/utils/errors.ts` 中只有旧测试读取的 `FileOperationError.suggestion` 及相应旧分支，简化 `src/business/fileManager.ts` 的文件失败路径。用现行 `FILE_WRITE_FAILED` 结果回归保留短诊断、临时文件清理和旧文件保留 per Constitution III / FR-011 / SC-005 / T045 / T057 (contradicts)
 - [X] T068 HIGH — 在 `src/api/imageTransport.ts` 与 `src/business/fileManager.ts` 之间复用已验证的 PNG 结果，保证发布前仍检查图像完整性、格式和透明约束，且同一生产响应只执行一次像素完整性校验。用大尺寸合法 PNG 验证内存与取消行为，并按计划复测性能 per Constitution IV / FR-008 / SC-004 / T005 / T059 (partial)
 - [X] T069 HIGH — 加强 `src/utils/mimeUtils.ts` 和 `src/api/imageTransport.ts` 的有界 JPEG 完整性检查，拒绝缺少必需表或扫描数据无效的响应。保持合法基线及渐进 JPEG 的支持，确认畸形响应返回 `UPSTREAM_RESPONSE` 且无新文件发布，并按计划复测性能 per FR-010 / US2/AC3 / T005 / T018 (partial)
-- [ ] T070 HIGH — 在 `src/server-main.ts` 的启动失败路径输出 `ConfigError` 的安全改法。用真实 CLI 子进程覆盖缺模型、旧环境变量和不支持的原生选项，核对非零退出、简短 stderr、具体操作指引和空 stdout per FR-001 / FR-003 / US1/AC1 / T004 / T010 (partial)
+- [X] T070 HIGH — 在 `src/server-main.ts` 的启动失败路径输出 `ConfigError` 的安全改法。用真实 CLI 子进程覆盖缺模型、旧环境变量和不支持的原生选项，核对非零退出、简短 stderr、具体操作指引和空 stdout per FR-001 / FR-003 / US1/AC1 / T004 / T010 (partial)
 - [ ] T071 MEDIUM — 在 `src/api/gemini/capabilities.ts` 和 REST 请求构造中按适配器合同省略未指定的 `imageSize`，保留显式尺寸检查与精确请求体预算。同步 `docs/providers/gemini.md`，以回环捕获验证省略尺寸、显式 `1K` 和仅设置比例的请求 per FR-007 / US4/AC6 / T026 / T033 (contradicts)
 - [ ] T072 MEDIUM — 在 `src/business/fileManager.ts` 的输出计划中复用共享文件名协调规则，保留 `poster.v2` 一类未识别后缀并补上实际图像扩展名。验证不覆盖同名主干的现有图片，且 URI、文件名和实存文件一致 per FR-007 / US2/AC1 / T007 (contradicts)
 - [ ] T073 MEDIUM — 为 Gemini 与 Seedream 增加本地回环上游配合真实 stdio 子进程的可重复验收。复用三平台矩阵验证 `tools/list`、文生图、单图及有序多图编辑、提示词保留、单次图像调用及文件打开，并区分本地回归与待验证的真实端点 per SC-006 / T024 / T055 (partial)

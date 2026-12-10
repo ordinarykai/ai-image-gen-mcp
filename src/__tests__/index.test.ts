@@ -8,16 +8,21 @@ describe('package entry point', () => {
   const projectRoot = fileURLToPath(new URL('../..', import.meta.url))
 
   it.each([
-    [{ IMAGE_MODEL: undefined }, 'IMAGE_MODEL'],
+    [{ IMAGE_MODEL: undefined }, 'IMAGE_MODEL', 'Set IMAGE_MODEL to a non-empty model identifier'],
     [{ IMAGE_MODEL: '  ' }, 'IMAGE_MODEL'],
     [{ IMAGE_API_KEY: '' }, 'IMAGE_API_KEY'],
     [{ IMAGE_API_BASE_URL: 'https://user@host/v1' }, 'IMAGE_API_BASE_URL'],
-    [{ IMAGE_QUALITY: '' }, 'IMAGE_QUALITY'],
-    [{ SKIP_PROMPT_ENHANCEMENT: '' }, 'SKIP_PROMPT_ENHANCEMENT'],
-    [{ GEMINI_THINKING_LEVEL: 'high' }, 'GEMINI_THINKING_LEVEL'],
+    [{ IMAGE_QUALITY: 'private-setting' }, 'IMAGE_QUALITY', 'Remove IMAGE_QUALITY'],
+    [{ SKIP_PROMPT_ENHANCEMENT: '' }, 'SKIP_PROMPT_ENHANCEMENT', 'Remove SKIP_PROMPT_ENHANCEMENT'],
+    [{ GEMINI_THINKING_LEVEL: 'high' }, 'GEMINI_THINKING_LEVEL', 'Remove GEMINI_THINKING_LEVEL'],
+    [
+      { OPENAI_IMAGE_QUALITY: 'private-setting' },
+      'OPENAI_IMAGE_QUALITY',
+      'Use a value supported by the model profile or omit the variable.',
+    ],
     [{ IMAGE_MODEL: 'relay' }, 'IMAGE_MODEL_PROFILE'],
     [{ IMAGE_MODEL_PROFILE: 'gpt-image-2.6-sunburst' }, 'IMAGE_MODEL_PROFILE'],
-  ])('rejects invalid startup configuration %j', (overrides, setting) => {
+  ])('rejects invalid startup configuration %j', (overrides, setting, suggestion) => {
     const env = { ...process.env }
     for (const name of Object.keys(env)) {
       if (/^(IMAGE_|OPENAI_IMAGE_|GEMINI_THINKING_|SEEDREAM_OPTIMIZE_|SKIP_PROMPT_)/.test(name)) {
@@ -37,10 +42,16 @@ describe('package entry point', () => {
     })
 
     expect(result.error).toBeUndefined()
-    expect(result.status).not.toBe(0)
+    expect(result.status).toBe(1)
     expect(result.stdout).toBe('')
     expect(result.stderr).toContain(setting)
     expect(Buffer.byteLength(result.stderr)).toBeLessThanOrEqual(2048)
+    if (suggestion) {
+      expect(result.stderr).toContain(suggestion)
+      expect(result.stderr.trim().split(/\r?\n/u)).toHaveLength(1)
+      expect(result.stderr).not.toContain('errorStack')
+    }
+    expect(result.stderr).not.toContain('private-setting')
   })
 
   it('serves MCP over stdio without loading provider SDKs before the first tool call', async () => {
