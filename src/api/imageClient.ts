@@ -47,7 +47,7 @@ export interface ModelCapabilities {
   >
 }
 
-interface ImageJobPreflight {
+export interface ImageJobPreflight {
   readonly request: GenerateImageRequest
   readonly operation: ImageOperation
   readonly referenceByteLengths: readonly number[]
@@ -83,6 +83,14 @@ export interface ImageProvider {
   ): Result<NativeImageParams, Error>
   loadTransport(): Promise<(job: ResolvedImageJob) => Promise<NormalizedImage>>
   classifyError(error: unknown): Error
+}
+
+export interface ImageProviderBinding {
+  readonly config: InstanceConfig
+  readonly capabilities: ModelCapabilities
+  readonly nativeVariables: readonly string[]
+  preflight(input: ImageJobPreflight): Result<NativeImageParams, Error>
+  execute(job: Omit<ResolvedImageJob, 'config' | 'capabilities'>): Promise<NormalizedImage>
 }
 
 export interface ImageGenerationMetadata {
