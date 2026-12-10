@@ -57,5 +57,5 @@ node src/tests/measureImageMcp.mjs --baseline ../ai-image-gen-mcp-baseline/dist/
 按 README 配置 MCP 客户端，填入所测平台的 `IMAGE_PROVIDER`、`IMAGE_MODEL`、`IMAGE_API_KEY` 和一个短的本机 `IMAGE_OUTPUT_DIR`。使用兼容端点时添加 `IMAGE_API_BASE_URL`，有别名时按 [配置合同](contracts/configuration.md) 填写能力配置。重启后确认 `generate_image` 可见。
 
 1. 使用直接调用方式，提交 `{"prompt":"A green ceramic cup on a plain desk"}`。打开返回 `resource.uri`，核对名称、实际像素内容及格式。
-2. 在支持 Skill 的客户端按 README 安装 `image-prompt-guide`。让客户端生成写有 `"春日限定"` 的招贴，并把提交给工具的提示词与最终文件分开核对。再提供主图和字体参考图，要求只更改主图标题，观察传入顺序、提示词中各图职责和输出文件。用模拟平台验收精确提示词和调用次数，在真实平台另记生成内容及宿主可用性。
+2. 直接提交要求保留 `"春日限定"` 文案的生图提示词。再按顺序提供主图和字体参考图，要求只修改主图标题。在模拟平台核对提示词原文、参考图顺序和调用次数，在真实平台记录输出结果。
 3. 分别核验 OpenAI 自定义端点的有序 multipart、Gemini Developer API 的搜索及显式 PNG/JPEG、Seedream 单图 alpha 编辑。检查目标服务版本和配置成功与否，记录兼容端点实际接受的字段。验证 README 可以访问三个独立平台文档，并从其最小示例完成凭证、模型、默认选项和功能用法配置。

@@ -54,15 +54,15 @@ description: 多平台生图服务重构的实施任务
 
 **目标** 三个平台都支持直接提交提示词、单图和有序多图编辑，并按模型能力应用原生选项。
 
-**独立验收** 对三个模拟 HTTP 端点各跑文生图、单图与多图编辑，检查端点路径、认证、模型、提示词、参考顺序和实际文件。每次成功恰有一次图像请求和零次独立文字请求。检查 Skill 指定文案及参考图分工示例、Gemini 搜索与显式格式、Seedream alpha 编辑，以及旧增强字段前置拒绝。
+**独立验收** 对三个模拟 HTTP 端点各跑文生图、单图与多图编辑，检查端点路径、认证、模型、提示词、参考顺序和实际文件。每次成功恰有一次图像请求和零次独立文字请求。检查指定文案及参考图分工示例、Gemini 搜索与显式格式、Seedream alpha 编辑，以及旧增强字段前置拒绝。
 
 - [X] T023 [P] [US4] 扩展 `src/api/openai/__tests__/openaiImageClient.test.ts`，将 `src/api/__tests__/geminiClient.test.ts` 和 `src/api/__tests__/seedreamImageClient.test.ts` 迁至 `src/api/gemini/__tests__/geminiClient.test.ts` 和 `src/api/seedream/__tests__/seedreamImageClient.test.ts`。验证有序参考图及平台各自的尺寸、格式、透明、搜索、原生默认和覆盖。对 Gemini 核对 REST 字段和内联上限，对 Seedream 核对精确像素、比例提示、PNG alpha 和 JPEG 冲突。
-- [X] T024 [P] [US4] 更新 `src/server/__tests__/byteplusSeedreamProvider.int.test.ts`、`src/server/__tests__/requestBoundaries.int.test.ts` 和 `src/business/__tests__/inputValidator.test.ts`。把三平台用例接入回环 HTTP 矩阵，核对自定义路径、认证头、配置模型、单次图像调用、零文字调用和文件。验证逐字文案、参考图分工、无 Skill 直接调用、旧增强参数零上游请求。
+- [X] T024 [P] [US4] 更新 `src/server/__tests__/byteplusSeedreamProvider.int.test.ts`、`src/server/__tests__/requestBoundaries.int.test.ts` 和 `src/business/__tests__/inputValidator.test.ts`。把三平台用例接入回环 HTTP 矩阵，核对自定义路径、认证头、配置模型、单次图像调用、零文字调用和文件。验证逐字文案、参考图分工、直接调用、旧增强参数零上游请求。
 - [X] T025 [P] [US4] 在 `src/api/openai/openaiImageClient.ts` 和 `src/api/openai/capabilities.ts` 实现有序 multipart 单图及多图编辑。复用获准读取的 Buffer，经 SDK `toStreamingFile` 提交，传递取消信号。按所选模型检查尺寸、格式和透明规则。实现 `data-model.md` 中 OpenAI 的 `ModelCapabilities.编辑操作`、`ModelCapabilities.参考图计数及 MIME` 和 `ResolvedImageJob.有序引用`。T023、T024 先落地。
 - [X] T026 [P] [US4] 将 `src/api/geminiClient.ts`、`src/api/geminiRequest.ts`、`src/api/geminiImageResponse.ts` 移入 `src/api/gemini/geminiClient.ts`、`src/api/gemini/geminiRequest.ts`、`src/api/gemini/geminiImageResponse.ts`。在 `src/api/gemini/capabilities.ts` 定义模型能力和原生思考设置，以共享 HTTP 边界实现 `v1beta :generateContent`、有序内联输入、格式和搜索字段，以及单图响应和阻止状态处理。落实合同的内联请求上限。实现 `data-model.md` 中 Gemini 的 `InstanceConfig.nativeOptions`、`ModelCapabilities.编辑操作`、`ModelCapabilities.参考图计数及 MIME`、`ModelCapabilities.输入和响应上限`、`ModelCapabilities.尺寸及比例`、`ModelCapabilities.格式`、`ModelCapabilities.背景`、`ModelCapabilities.搜索` 和 `ModelCapabilities.原生配置默认值`。T023、T024 先落地。
 - [X] T027 [P] [US4] 将 `src/api/seedreamImageClient.ts` 移至 `src/api/seedream/seedreamImageClient.ts`，在 `src/api/seedream/capabilities.ts` 定义 5.0 Pro 能力和原生优化设置。发送 ModelArk 单图或有序数组、尺寸或精确像素、建议性比例、实际格式和支持的 alpha 编辑，使用共享 HTTP 边界归一化单图。落实 `data-model.md` 中 Seedream 的 `InstanceConfig.nativeOptions`、`ModelCapabilities.编辑操作`、`ModelCapabilities.参考图计数及 MIME`、`ModelCapabilities.尺寸及比例`、`ModelCapabilities.格式`、`ModelCapabilities.背景`、`ModelCapabilities.原生配置默认值` 和 `ResolvedImageJob.prompt`。T023、T024 先落地。
 - [X] T028 [US4] 在 `src/server/imageProviderRegistry.ts` 注册 Gemini 与 Seedream，在 `src/server/mcpServer.ts` 用绑定能力驱动三平台的工具声明、请求校验、预检和执行，在 `src/business/inputValidator.ts` 为 `purpose`、`category`、`blendImages`、`maintainCharacterConsistency`、`useWorldKnowledge` 保留短迁移诊断。实现 `data-model.md` 中的 `GenerateImageRequest.prompt`、`ResolvedImageJob.配置绑定`、`ResolvedImageJob.操作`、`ResolvedImageJob.原生参数` 和 `ResolvedImageJob.有序引用`。完成 T025–T027 后用三平台回环矩阵与现有 HTTP 取消用例验收。
-- [X] T029 [P] [US4] 在 `README.md` 写明直接调用与可选的 image-prompt-guide 安装和使用流程，包含保留引号内画面文案的生成示例、有主图与风格参考图分工的局部编辑示例及无 Skill 的最小调用。按[验证指南](quickstart.md)与 T024 的模拟流程核对。
+- [X] T029 [P] [US4] 在 `README.md` 写明最小调用和保留指定画面文案的生成示例。按[验证指南](quickstart.md)与 T024 的模拟流程核对。
 - [X] T030 [US4] 在 T028 后删除 `src/business/structuredPromptGenerator.ts`、`src/api/textClient.ts`、`src/api/geminiTextClient.ts`、`src/api/openaiTextClient.ts`、`src/api/openaiCompatibleText.ts`、`src/api/seedreamTextClient.ts` 和对应专属测试 `src/business/__tests__/structuredPromptGenerator.test.ts`、`src/api/__tests__/geminiTextClient.test.ts`、`src/api/__tests__/openaiTextClient.test.ts`、`src/api/__tests__/seedreamTextClient.test.ts`。从 `src/types/mcp.ts`、`src/api/imageClient.ts` 和 `src/utils/config.ts` 清除旧增强类型、回退元数据及通用质量状态。删除 `src/server/__tests__/mcpServer.test.ts` 中旧增强的专属断言，保留替代行为及迁移诊断的回归。
 
 ## Phase 6 — US3 维护现有平台并接入新平台（P2）
@@ -84,7 +84,7 @@ description: 多平台生图服务重构的实施任务
 - [X] T038 [P] 更新 `server.json` 的模型、凭证、能力配置和原生环境变量说明，移除旧增强和通用质量选项及宣传，核对发布清单与 `README.md`、配置合同和实际 MCP 能力一致。
 - [X] T039 在 `package.json`、`pnpm-lock.yaml` 和 `knip.json` 核对旧入口与依赖引用，移除仅用于废弃实现的依赖、关键字和配置例外。Gemini REST 迁移后核对旧 SDK 引用。按 `package.json` 执行 `pnpm run check:all`，并按[验证指南](quickstart.md)复核三平台、扩展平台、文件边界、旧入口迁移和发布文档。依赖 T030、T035–T038。
 - [X] T040 [P] 用 `src/tests/measureImageMcp.mjs` 按 `specs/001-multi-platform-refactor/quickstart.md` 重建 `acdacd4` 基线并比较当前构建。在同一 Node 22.23.4 及同样机器、回环端点、合法夹具下验证全部请求成功、单次峰值 RSS 不升高、四次并发峰值 RSS 至多为基线的 80%、冷启动中位数至多为基线的 110%。保留原始样本与测量结论。依赖 T022、T025 和 T039。
-- [X] T041 [P] 按 `specs/001-multi-platform-refactor/quickstart.md` 在可用凭证、真实端点及目标 MCP 宿主下演练 `README.md` 的直接调用、Skill 文案、按序参考图编辑和文件打开。核对 OpenAI multipart、Gemini 搜索及 PNG/JPEG、Seedream alpha 编辑，并记录所测端点和宿主。按验证指南将因缺少凭证或宿主而无法执行的真实验收标为待验证。依赖 T036 和 T039。可在另一台机器上与 T040 同时进行。
+- [X] T041 [P] 按 `specs/001-multi-platform-refactor/quickstart.md` 在可用凭证、真实端点及目标 MCP 宿主下演练 `README.md` 的直接调用、按序参考图编辑和文件打开。核对 OpenAI multipart、Gemini 搜索及 PNG/JPEG、Seedream alpha 编辑，并记录所测端点和宿主。按验证指南将因缺少凭证或宿主而无法执行的真实验收标为待验证。依赖 T036 和 T039。可在另一台机器上与 T040 同时进行。
 
 ## 依赖与执行顺序
 
@@ -133,7 +133,7 @@ Phase 8 为串行收敛阶段，不参与故事并行；汇合点为 T042–T044
 - [X] T049 CRITICAL — 由已注册的平台定义提供原生环境变量归属，保留生产实例对其他平台变量的前置拒绝。集中 `src/server/mcpServer.ts` 与 `src/business/inputValidator.ts` 重复的公开选项及格式规则，统一 Seedream 像素约束和 Gemini 思考值映射，复用已有共享字节上限 per Constitution I / FR-005 / T009 / T013 (contradicts)
 - [X] T050 CRITICAL — 清理 `src/business/fileManager.ts` 与 `src/api/inputImages.ts` 中仅旧测试调用的 `readInputImage`、`saveImage`、`validateInputImages` 和关联平台限制。将有效的格式、大小及保存回归移到生产预检、读取和发布入口，保留迁移拒绝回归 per Constitution III / FR-011 / SC-005 / T019 / T020 / T039 (contradicts)
 - [X] T051 CRITICAL — 恢复 `src/tests/measureImageMcp.mjs` 的双版本基准复现能力，分别传入基线旧配置与候选显式模型，生成八张可解码的 2 MiB 参考图并记录其哈希，从候选准入路径观测实际排队时间。使用计划规定的 Node 22.23.4 同条件重跑阈值，保存原始样本、成功数、等候、耗时和结论 per Constitution IV / SC-004 / T021 / T022 / T040 (contradicts)
-- [X] T052 CRITICAL — 在 `README.md` 的 Skill 流程补充可调用的局部编辑示例，明确主图、风格参考图和需保留的细节。在 `docs/providers/openai.md`、`docs/providers/gemini.md`、`docs/providers/seedream.md` 加入使用各自配置的最小调用，核对允许选项和省略行为 per Constitution V / FR-012 / US3/AC3 / T029 / T032–T036 (contradicts)
+- [X] T052 CRITICAL — 在 `docs/providers/openai.md`、`docs/providers/gemini.md`、`docs/providers/seedream.md` 加入使用各自配置的最小调用，核对允许选项和省略行为 per Constitution V / FR-012 / US3/AC3 / T029 / T032–T036 (contradicts)
 - [X] T053 在 `src/api/seedream/capabilities.ts` 与 `src/api/seedream/seedreamImageClient.ts` 检查精确像素与显式比例是否一致，提前拒绝可从操作、参考图数量或扩展名判断的透明编辑冲突。读取后将无 alpha 的 PNG 分类为输入错误，验证失败时上游零调用 per FR-007 / US4/AC6 / T027 (partial)
 - [X] T054 在 `src/server/mcpServer.ts` 及平台结果归一化边界应用绑定操作的 `responseMimeTypes`，对显式 PNG/JPEG 及透明编辑落实实际上游输出契约。验证 JPEG-only 模型、显式格式冲突与透明输出，有误时不发布文件 per FR-007 / US4/AC6 / T025–T028 (partial)
 - [X] T055 扩展 `src/server/__tests__/byteplusSeedreamProvider.int.test.ts` 与 `src/__tests__/openaiStdio.test.ts` 的回环验收，让三个发布平台各覆盖文生图、单图及有序多图编辑。验证自定义端点、凭证、模型、文案、参考分工、单次图像请求、零文字请求、保存文件和旧增强参数零请求拒绝 per SC-006 / US4/AC1 / US4/AC2 / US4/AC7 / T024 (partial)

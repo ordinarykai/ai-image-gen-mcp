@@ -85,4 +85,4 @@ server.json
 | FR-001–FR-004，SC-001 | [实例配置](contracts/configuration.md) 和启动／原生默认验证 |
 | FR-005–FR-007，SC-002 | [平台接入](contracts/provider-adapter.md)、[工具契约](contracts/generate-image.md) 和平台矩阵 |
 | FR-008–FR-010，SC-003–SC-004 | [数据模型与生命周期](data-model.md) 和大小、取消、写入及基准场景 |
-| FR-011–FR-013，SC-005–SC-006 | [验证指南](quickstart.md) 中的零文字调用、兼容迁移、README 和 Skill 流程 |
+| FR-011–FR-013，SC-005–SC-006 | [验证指南](quickstart.md) 中的零文字调用、兼容迁移、README 示例 |

@@ -38,9 +38,9 @@
 | PE-01 | 默认先调用一次同平台文字模型扩写，再调用图片模型。两阶段可以收到同一批参考图。SKIP_PROMPT_ENHANCEMENT=true 关闭增强；增强生成失败通常回退原始提示词，初始化失败或取消会终止。返回 contextMethod 用于说明分支。 | 优先确认。可删除以缩短路径，也可改为默认关闭、显式开启的独立能力。 |
 | PE-02 | purpose 补充用途；category 有 photo、illustration、asset、ui-screen、graphic-design、diagram、pattern-texture 七类。已选类别时使用对应指导，省略类别时使用通用选择指导。部分类型另有生成约束。 | 若保留 PE-01，可保留用途和分类；删除增强时一并清理依赖及描述。 |
 | PE-03 | blendImages、maintainCharacterConsistency、useWorldKnowledge 加入合成、角色和事实背景的写作提示。关闭增强时这些字段不会作用到生图参数。 | 建议删除独立布尔参数；需要时可直接在 prompt 说明。 |
-| PE-04 | 仓库 README 可跳转安装独立图片提示词 Skill。CLI 仍识别旧 skills 子命令，向 stderr 提示迁移并以非零退出。 | 删除旧 CLI 分支和迁移断言。独立 Skill 链接可继续作为文档扩展项。 |
+| PE-04 | CLI 仍识别旧 skills 子命令，向 stderr 提示迁移并以非零退出。 | 删除旧 CLI 分支和迁移断言。 |
 
-实现依据见 [提示词组装](../../src/business/structuredPromptGenerator.ts)、[增强分支](../../src/server/mcpServer.ts#L293)、[CLI 入口](../../src/index.ts) 和 [README](../../README.md#图片生成提示词-skill)。
+实现依据见 [提示词组装](../../src/business/structuredPromptGenerator.ts)、[增强分支](../../src/server/mcpServer.ts#L293)、[CLI 入口](../../src/index.ts)。
 
 ## 文件、客户端及运维
 
@@ -57,25 +57,11 @@
 
 ## 首轮决策
 
-用户选择 C，并在 README 的 Skill 能覆盖提示词整理时移除服务端增强。以下为选定范围及据此采用的默认边界。
+用户选择 C，并移除服务端增强。以下为选定范围及据此采用的默认边界。
 
 | 决定 | 功能编号及行为 |
 | --- | --- |
 | 保留并改造 | PL-01–PL-04，三个现有平台及自定义端点。IM-01–IM-08，文本生图、单图及多图编辑、尺寸、宽高比、透明背景、格式和 Gemini 搜索，依所配置模型的能力开放。 |
 | 删除 | PL-05，会话覆盖平台和隐式生图模型。IM-09，通用质量请求和配置。PE-01–PE-03，服务器扩写、增强专属参数和相关配置。IO-05 按纯 MCP 产品范围清理兼容导出和未生效字段。 |
-| 改造 | PE-04，README 保留独立 Skill 安装说明，删除旧 CLI 迁移入口。IO-01–IO-04 及 IO-06，保留本地保存、文件引用、有界错误、取消、stdio 和平台文档。 |
+| 改造 | PE-04，删除旧 CLI 迁移入口。IO-01–IO-04 及 IO-06，保留本地保存、文件引用、有界错误、取消、stdio 和平台文档。 |
 | 后续范围 | PL-06，Grok 用于架构扩展验证。客户端内嵌预览暂缓。 |
-
-## 提示词 Skill 覆盖核对
-
-按 README 指向的 image-prompt-guide 及示例核对，查询版本为 fbbf2104759ea36af5c6a6a6d9f84e7cc4ac3e5f。
-
-| 以前由服务端处理的输入 | 客户端工作流 |
-| --- | --- |
-| 用途、类别及画面细节 | Skill 从需求提取用途及交付物，并按需要补充媒介、构图、场景、光线、色彩。复杂请求可分段表达。 |
-| 原文与原始提示词 | 指导保留画面文字的语言、大小写、标点和必要换行。用户指定逐字使用时，保留所给提示词。 |
-| 多图融合及局部编辑 | 按顺序描述主图、各参考图的用途、作用区域、修改要求和保留项。示例覆盖只用第二张图的字体风格修改第一张图的标签。 |
-| 角色一致性、知识和透明背景 | 外观特征及必要事实写入提示词，透明用模型支持的参数。Skill 指导保留关键特征，但没有独立的角色一致性或事实检索工作流。已选的 Gemini 搜索仍由图像平台处理。 |
-| 未安装 Skill 或自动化调用 | 调用方直接提交准备好的提示词及有序参考图。模型能否看到本地参考图由客户端能力决定。不会触发独立的服务端增强。 |
-
-文档核对足以支持移除服务器扩写。实际图像质量、宿主加载 Skill 和参考图可见性列入验收。来源为 [Skill](https://github.com/ordinarykai/skills/blob/fbbf2104759ea36af5c6a6a6d9f84e7cc4ac3e5f/skills/image-prompt-guide/SKILL.md) 与 [示例](https://github.com/ordinarykai/skills/blob/fbbf2104759ea36af5c6a6a6d9f84e7cc4ac3e5f/skills/image-prompt-guide/references/image-prompt-guide.md)。

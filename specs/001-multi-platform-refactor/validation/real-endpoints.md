@@ -4,9 +4,9 @@
 
 ## 状态
 
-**部分已验证。** OpenAI 兼容网关的文生图和有序多图编辑、火山方舟 Seedream 的文生图和带 alpha 的编辑已验证。Codex CLI 已验证加载 Skill、原样提交文案、有序传图和打开结果文件。双图编辑首轮成品文案错误，复试文字正确，仍有标题区外的像素差异与 1 像素高度偏差。Gemini Developer API 仍待验证。
+**部分已验证。** OpenAI 兼容网关的文生图和有序多图编辑、火山方舟 Seedream 的文生图和带 alpha 的编辑已验证。Gemini Developer API 仍待验证。
 
-平台端点验收使用 MCP SDK 连接 `dist/index.js` 的真实 stdio 子进程，执行 `initialize`、`tools/list` 和 `tools/call`。Skill 验收改由 Codex CLI 启动已发布的 MCP，向同一真实兼容网关调用。凭证仅通过进程环境变量传入。
+平台端点验收使用 MCP SDK 连接 `dist/index.js` 的真实 stdio 子进程，执行 `initialize`、`tools/list` 和 `tools/call`。凭证仅通过进程环境变量传入。
 
 ## 已验证：OpenAI 兼容端点
 
@@ -49,14 +49,6 @@
 - 本地构造 1024×1024 的 RGBA PNG（左半不透明、右半透明）作单张参考图，请求 `transparentBackground:true` 与 `outputFormat:png`。
 - `isError=false`，耗时 23,040 ms；落盘 `seedream-cn-alpha.png` 6,536,838 字节、签名 `89504e470d0a1a0a`；PNG IHDR 为 2048×2048、8 位 **RGBA（colorType=6，含真实 alpha 通道）**，透明背景编辑在真实上游生效。
 - 原图 2048×2048（5–6 MB）超过图像预览大小限制，用仅依赖 `node:zlib` 的一次性脚本解码并降采样到 512×512 后目视核对：文生图为白底红色折纸狐狸，内容正确；alpha 编辑图预览为左半白、右半蓝色渐变——逐像素检查 alpha 通道确认左半区平均 alpha=0（完全透明，预览器将透明渲染为白色），右半区平均 alpha≈251.8（不透明），透明编辑真实生效。除目视外，另以文件签名、IHDR 尺寸/色彩类型、字节数、MIME 与 metadata 作为机器可核对证据。
-
-## Skill 文案与宿主交互（步骤 2）
-
-- **版本。** 验收前用 `npm view ai-image-gen-mcp dist-tags --json --prefer-online --registry=https://registry.npmjs.org` 查到官方 `latest` 为 `0.22.0`。本机 npx 缓存中的 `0.22.0` 与官方包的完整性值一致。本机默认 npm 镜像仍返回 `0.21.0`，本次在独立的 Windows Codex CLI `0.173.0` 会话中直接启动已缓存的 `0.22.0` 入口。真实上游为 `https://api.muzeai.top/v1`，返回模型为 `gpt-image-2.6-flare`。
-- **Skill 加载。** 已安装的 `image-prompt-guide` 锁文件记录提交 `dba2d31bbf12a9cb0753638a69366a291e64bc8f`。本机 `SKILL.md` 和示例在统一换行后均与上游当日 `main` 的文件一致。首次子会话的 Windows 应用运行时配置服务不可用，未发起生图。后续以独立 `codex exec` 会话的 `danger-full-access` 模式通过只读工具加载已安装的 Skill，并从宿主 JSON 事件核对实际工具参数与返回值。
-- **招贴通过。** 宿主提交的提示词保留 `"春日限定"`，指定顶部居中的唯一文案，发起一次 `generate_image`。按返回的 `file://` URI 打开 `skill-poster.png`，确认画面标题为“春日限定”，PNG 为 1024×1536。另一次调用制作字体样张 `skill-type-reference.png`，样张文案为“山间来信”。
-- **有序双图编辑。** 两次调用均按 `[skill-poster.png, skill-type-reference.png]` 传绝对路径，明确图 1 是主图、图 2 仅提供字体笔触，并原样引用目标标题 `"夏日限定"`。两次均各发起一次 `generate_image`。首轮返回 `skill-poster-edited.png`（1024×1536），打开后发现标题写成了样张的“山间来信”，成图文案未通过。复试沿用同一对图，把目标标题放在提示词首行，逐字指定字形并要求重绘。返回的 `skill-poster-edited-retry.png` 标题为“夏日限定”，采用墨绿粗笔飞白，保留了杯碟、枝叶、纸底和边框的整体构图。复试成图为 1024×1535，标题下方仍有色调与纹理差异，严格的标题区外像素保留未通过。
-- **本地回归。** `openaiStdio.test.ts`、`byteplusSeedreamProvider.int.test.ts` 和 `requestBoundaries.int.test.ts` 共 96 项通过、3 项跳过。回环上游核对逐字提示词、参考图顺序、每条成功请求恰有一次生图调用和零次文字增强调用。
 
 ## 仍待验证
 
