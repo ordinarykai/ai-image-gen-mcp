@@ -45,6 +45,17 @@ export type ImageProvider = (typeof IMAGE_PROVIDER_VALUES)[number]
 
 export const GEMINI_IMAGE_MODEL = 'gemini-nano-banana-3'
 
+export interface GenerateImageRequest {
+  readonly prompt: string
+  readonly fileName?: string
+  readonly inputImagePaths?: readonly string[]
+  readonly imageSize?: string
+  readonly aspectRatio?: string
+  readonly transparentBackground?: boolean
+  readonly outputFormat?: ImageOutputFormat
+  readonly useGoogleSearch?: boolean
+}
+
 export interface GenerateImageParams {
   prompt: string
   fileName?: string

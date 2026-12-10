@@ -1,5 +1,40 @@
 import type { ImageProvider } from './mcp.js'
 
+export type ImageMimeType = 'image/png' | 'image/jpeg' | 'image/webp'
+
+export interface NormalizedImage {
+  readonly data: Buffer
+  readonly mimeType: ImageMimeType
+}
+
+interface OutputTarget {
+  readonly filePath: string
+  readonly fileUri: string
+  readonly fileName: string
+  readonly mimeType: ImageMimeType
+}
+
+export interface OutputPlan {
+  readonly directory: string
+  readonly targets: Readonly<Partial<Record<ImageMimeType, OutputTarget>>>
+}
+
+export interface InstanceConfig {
+  readonly provider: string
+  readonly model: string
+  readonly capabilityProfile: string
+  readonly apiKey: string
+  readonly baseUrl: string
+  readonly outputDir: string
+  readonly nativeOptions: Readonly<Record<string, string>>
+}
+
+export interface LoadedImageReference {
+  readonly data: Buffer
+  readonly mimeType: ImageMimeType
+  readonly hasAlpha?: boolean
+}
+
 export interface ReferenceImage {
   data: Buffer | string
   mimeType: string
