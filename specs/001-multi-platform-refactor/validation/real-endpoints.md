@@ -32,7 +32,7 @@
 
 - **Skill 文案与宿主交互（步骤 2）**：本环境无支持 `image-prompt-guide` 的交互式 MCP 客户端宿主，无法演练客户端安装、引号内文字“春日限定”提示词的提交核对与人工打开文件；该部分在回环 HTTP 与真实 stdio 下已按 `quickstart.md` 用精确提示词和调用次数核对（见本地验收）。
 - **Gemini Developer API（步骤 3）**：无 Google Developer API 真实凭证，真实搜索与显式 PNG/JPEG 仅在回环端点核对。
-- **BytePlus ModelArk Seedream（步骤 3）**：无 ModelArk 真实凭证与推理端点 ID，真实 alpha 编辑仅在回环端点核对。
+- **BytePlus ModelArk Seedream（步骤 3）**：已取得真实 API key 并确认有效（`GET /api/v3/models` 返回 200，含项目绑定的 `dola-seedream-5-0-pro-260628`）；但该账号尚未开通任何 Seedream 模型，`POST /images/generations` 对 5.5/5.0-pro/5.0-flash/5.0/4.5/4.0 均返回 `404 ModelNotOpen`，真实文生图与 alpha 编辑因此未能执行（仍在回环端点核对）。下一步：在 Ark 控制台为账号开通 Seedream 模型或领取免费额度后重跑。
 - **三个独立平台文档入口演练（步骤 4）**：README 与 `docs/providers/*.md` 已按配置合同核对；真实凭证仅覆盖 OpenAI 兼容端点。
 
 ## 本地回环与真实 stdio 已覆盖（补充）
