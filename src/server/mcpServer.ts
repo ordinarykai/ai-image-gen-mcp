@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs'
-import * as path from 'node:path'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import {
   CallToolRequestSchema,
@@ -7,468 +6,267 @@ import {
   ListToolsRequestSchema,
   type ListToolsResult,
 } from '@modelcontextprotocol/sdk/types.js'
-import type { ImageApiParams, ImageClient } from '../api/imageClient.js'
-import { generateFileName, readInputImage, saveImage } from '../business/fileManager.js'
-import { validateGenerateImageParams } from '../business/inputValidator.js'
-import { buildErrorResponse, buildSuccessResponse } from '../business/responseBuilder.js'
-import type {
-  FeatureFlags,
-  StructuredPromptGenerator,
-} from '../business/structuredPromptGenerator.js'
-import { MAX_INPUT_IMAGES, type ReferenceImage } from '../types/image.js'
-import type {
-  GenerateImageParams,
-  ImageOutputFormat,
-  ImageProvider,
-  MCPServerConfig,
-  McpToolResponse,
-  PromptContextMethod,
-} from '../types/mcp.js'
+import type { ImageProviderBinding, ModelCapabilities } from '../api/imageClient.js'
+import { createOutputPlan, publishImage, readBoundInputImage } from '../business/fileManager.js'
 import {
-  ASPECT_RATIO_VALUES,
-  IMAGE_CATEGORY_VALUES,
-  IMAGE_PROVIDER_VALUES,
-  IMAGE_QUALITY_VALUES,
-  IMAGE_SIZE_VALUES,
-} from '../types/mcp.js'
+  createGenerateImageSchema,
+  validateGenerateImageRequest,
+} from '../business/inputValidator.js'
+import { RequestBudget, type RequestLease } from '../business/requestBudget.js'
+import {
+  buildErrorResponse,
+  buildPublicImageError,
+  buildPublishedImageResponse,
+} from '../business/responseBuilder.js'
+import type { LoadedImageReference } from '../types/image.js'
+import { IMAGE_REQUEST_TIMEOUT_MS } from '../types/image.js'
+import type { GenerateImageRequest, MCPServerConfig, McpToolResponse } from '../types/mcp.js'
 import { unwrapOrThrow } from '../types/result.js'
-import { type Config, getConfig, validateProviderCredentials } from '../utils/config.js'
-import { InputValidationError, toError } from '../utils/errors.js'
-import { Logger } from '../utils/logger.js'
+import { PublicImageError, toError } from '../utils/errors.js'
 import {
-  reconcileFileNameExtension,
-  resolvePreferredOutputFormat,
-  SUPPORTED_EXTENSIONS,
-} from '../utils/mimeUtils.js'
-import { SecurityManager } from '../utils/security.js'
-import { ErrorHandler } from './errorHandler.js'
-import {
-  getImageProviderDefinition,
-  type ImageProviderDefinition,
+  createProductionImageProviderRegistry,
+  type ImageProviderRegistry,
 } from './imageProviderRegistry.js'
 
 function readPackageVersion(): string {
   const manifest: unknown = JSON.parse(
     readFileSync(new URL('../../package.json', import.meta.url), 'utf8')
   )
-  if (typeof manifest === 'object' && manifest !== null && 'version' in manifest) {
-    const { version } = manifest
-    if (typeof version === 'string') {
-      return version
-    }
+  if (
+    typeof manifest === 'object' &&
+    manifest !== null &&
+    'version' in manifest &&
+    typeof manifest.version === 'string'
+  ) {
+    return manifest.version
   }
   throw new Error('package.json does not declare a string version')
 }
 
 const PACKAGE_VERSION = readPackageVersion()
-
 const DEFAULT_CONFIG: MCPServerConfig = {
   name: 'ai-image-gen-mcp-server',
   version: PACKAGE_VERSION,
   defaultOutputDir: './image',
 }
-
-type ImageOptions = Omit<ImageApiParams, 'prompt'>
-
-interface ImagePrompt {
-  prompt: string
-  contextMethod: PromptContextMethod
-}
-
-/** Assemble the provider-facing image options from validated request params. */
-function buildImageOptions(
-  params: GenerateImageParams,
-  inputImages: ReferenceImage[],
-  preferredOutputFormat: ImageOutputFormat | undefined
-): ImageOptions {
-  return {
-    ...(inputImages.length > 0 && { inputImages }),
-    ...(params.aspectRatio && { aspectRatio: params.aspectRatio }),
-    ...(params.imageSize && { imageSize: params.imageSize }),
-    ...(params.useGoogleSearch !== undefined && { useGoogleSearch: params.useGoogleSearch }),
-    ...(params.transparentBackground !== undefined && {
-      transparentBackground: params.transparentBackground,
-    }),
-    ...(preferredOutputFormat && { preferredOutputFormat }),
-    ...(params.quality !== undefined && { quality: params.quality }),
-  } satisfies ImageOptions
-}
-
-/** Project the request's enhancement flags onto the prompt generator's contract. */
-function buildFeatureFlags(params: GenerateImageParams): FeatureFlags {
-  return {
-    ...(params.maintainCharacterConsistency !== undefined && {
-      maintainCharacterConsistency: params.maintainCharacterConsistency,
-    }),
-    ...(params.blendImages !== undefined && { blendImages: params.blendImages }),
-    ...(params.useWorldKnowledge !== undefined && { useWorldKnowledge: params.useWorldKnowledge }),
+function validateModelCapabilities(
+  capabilities: ModelCapabilities,
+  request: GenerateImageRequest
+): void {
+  const operation = request.inputImagePaths ? 'edit' : 'generate'
+  const rules = capabilities[operation]
+  if (!rules) {
+    throw new PublicImageError(
+      'UNSUPPORTED_OPTION',
+      'This operation is unavailable.',
+      'Use a model that supports this operation.'
+    )
+  }
+  const imageSize = request.imageSize
+  const ratio = request.aspectRatio
+  const format = request.outputFormat
+  const unsupported = [
+    imageSize !== undefined &&
+      !rules.imageSizes.includes(imageSize) &&
+      !(rules.allowsPixelSize && /^[1-9][0-9]*x[1-9][0-9]*$/u.test(imageSize)),
+    ratio !== undefined && !rules.aspectRatios.includes(ratio),
+    format !== undefined && !rules.outputFormats.includes(format),
+    request.transparentBackground === true && !rules.transparentBackground,
+    request.useGoogleSearch === true && !rules.googleSearch,
+    request.transparentBackground === true && format === 'jpeg',
+  ].some(Boolean)
+  if (unsupported) {
+    throw new PublicImageError(
+      'UNSUPPORTED_OPTION',
+      'The image options are unavailable for this operation.',
+      'Select supported values from tools/list.'
+    )
   }
 }
 
-/**
- * Decide the saved file name. A caller-supplied name keeps its stem but takes
- * the extension of the image that was actually generated; `corrected` reports
- * whether a supported requested extension was replaced.
- */
-function resolveOutputFileName(
-  requestedFileName: string | undefined,
-  sanitizedFileName: string | undefined,
-  mimeType: string
-): { fileName: string; requestedExtension: string; corrected: boolean } {
-  const rawFileName = sanitizedFileName ?? generateFileName(mimeType)
-  const fileName = requestedFileName
-    ? reconcileFileNameExtension(rawFileName, mimeType)
-    : rawFileName
-  const requestedExtension = path.extname(rawFileName)
-  return {
-    fileName,
-    requestedExtension,
-    corrected:
-      sanitizedFileName !== undefined &&
-      fileName !== rawFileName &&
-      SUPPORTED_EXTENSIONS.includes(requestedExtension.toLowerCase()),
+function schemaFor(capabilities: ModelCapabilities): ReturnType<typeof createGenerateImageSchema> {
+  return createGenerateImageSchema(capabilities)
+}
+
+function imageFormat(request: GenerateImageRequest): 'png' | 'jpeg' | undefined {
+  if (request.outputFormat) {
+    return request.outputFormat
   }
+  if (request.fileName && /\.jpe?g$/iu.test(request.fileName)) {
+    return 'jpeg'
+  }
+  if (request.fileName && /\.png$/iu.test(request.fileName)) {
+    return 'png'
+  }
+  return undefined
 }
 
 export class MCPServerImpl {
-  private readonly config: MCPServerConfig
-  private readonly logger = new Logger()
-  private readonly securityManager = new SecurityManager()
-  private readonly imageClients = new Map<ImageProvider, ImageClient>()
-  private readonly promptGenerators = new Map<ImageProvider, Promise<StructuredPromptGenerator>>()
+  private readonly registry: ImageProviderRegistry
+  private readonly binding: ImageProviderBinding
+  private readonly budget = new RequestBudget()
 
-  constructor(config: Partial<MCPServerConfig> = {}) {
-    this.config = { ...DEFAULT_CONFIG, ...config }
+  constructor(
+    private readonly config: Partial<MCPServerConfig> = {},
+    binding?: ImageProviderBinding,
+    registry?: ImageProviderRegistry
+  ) {
+    this.registry = registry ?? createProductionImageProviderRegistry()
+    this.binding = binding ?? this.registry.bind(process.env)
   }
 
-  public getServerInfo(): { name: string; version: string } {
+  getServerInfo(): { name: string; version: string } {
     return {
-      name: this.config.name,
-      version: this.config.version,
+      name: this.config.name ?? DEFAULT_CONFIG.name,
+      version: this.config.version ?? DEFAULT_CONFIG.version,
     }
   }
 
-  public getToolsList(): ListToolsResult {
+  getToolsList(): ListToolsResult {
     return {
       tools: [
         {
           name: 'generate_image',
           description:
-            "Generate a new image from a text prompt or edit and combine reference images using inputImagePaths. Saves the result and returns a file resource. Prompt enhancement expands these arguments into the final image prompt without seeing the conversation, filling in the details they leave open, so pass the user's intent as they gave it; anything you add is expanded too. When a guess at the image's purpose or style would likely miss what the user needs, ask them first.",
-          inputSchema: {
-            type: 'object' as const,
-            properties: {
-              prompt: {
-                type: 'string' as const,
-                description:
-                  "The user's request, in English. Put text that should appear in the image in quotes, exactly and in its original language; no other text is added.",
-              },
-              fileName: {
-                type: 'string' as const,
-                description:
-                  'Use .png, .jpg, or .jpeg to request that output format. The saved filename takes the extension of the image actually generated.',
-              },
-              inputImagePaths: {
-                type: 'array' as const,
-                items: { type: 'string' as const, minLength: 1 },
-                minItems: 1,
-                maxItems: MAX_INPUT_IMAGES.openai,
-                description:
-                  'Absolute paths to reference images in prompt order. Use a one-element array for one image. Omit for text-only generation.',
-              },
-              blendImages: {
-                type: 'boolean' as const,
-                description:
-                  'Enable when the prompt combines multiple visual elements that need coherent spatial relationships, lighting, or composition.',
-              },
-              maintainCharacterConsistency: {
-                type: 'boolean' as const,
-                description:
-                  'Enable when the same character must retain a recognizable appearance across poses or scenes.',
-              },
-              useWorldKnowledge: {
-                type: 'boolean' as const,
-                description:
-                  'Enable when accurate real-world details matter, such as historical figures, landmarks, cultures, or factual settings.',
-              },
-              useGoogleSearch: {
-                type: 'boolean' as const,
-                description:
-                  'Enable when the image requires current or time-sensitive web information.',
-              },
-              transparentBackground: {
-                type: 'boolean' as const,
-                description:
-                  'Enable when the user wants a transparent background. The output is PNG, so give fileName a .png extension or none.',
-              },
-              aspectRatio: {
-                type: 'string' as const,
-                description:
-                  'Set the requested output aspect ratio. Omit to use the provider default.',
-                enum: [...ASPECT_RATIO_VALUES],
-              },
-              imageSize: {
-                type: 'string' as const,
-                description:
-                  'Set the requested output size to 1K, 2K, or 4K. Omit to use the default size.',
-                enum: [...IMAGE_SIZE_VALUES],
-              },
-              purpose: {
-                type: 'string' as const,
-                description:
-                  'What the image is for, such as a cookbook cover, social media post, or presentation slide. Prompt enhancement decides the medium, composition, tone, and finish from it, so set it whenever the user has stated or implied it.',
-              },
-              category: {
-                type: 'string' as const,
-                description:
-                  "Set when the kind of image is clear from the request, so prompt enhancement uses only that kind's guidance: photo, illustration, asset (icon, logo, sticker, or isolated object), ui-screen (app or web interface screen), graphic-design (poster, banner, thumbnail, or other graphic with text), diagram (diagram or infographic), pattern-texture. Omit when unsure.",
-                enum: [...IMAGE_CATEGORY_VALUES],
-              },
-              quality: {
-                type: 'string' as const,
-                description:
-                  'Set only when the user requests a quality level; otherwise omit to use the server default. fast prioritizes speed, balanced trades speed for detail, and quality prioritizes fidelity.',
-                enum: [...IMAGE_QUALITY_VALUES],
-              },
-              provider: {
-                type: 'string' as const,
-                description:
-                  'Set only when the user requests a specific image provider; otherwise omit to use the server default. The provider must have its API key configured on the server.',
-                enum: [...IMAGE_PROVIDER_VALUES],
-              },
-            },
-            required: ['prompt'],
-          },
+            'Generate an image from the complete prompt or edit ordered reference images, then save it as a local file.',
+          inputSchema: schemaFor(this.binding.capabilities),
         },
       ],
     }
   }
 
-  public async callTool(
-    name: string,
-    args: unknown,
-    signal?: AbortSignal
-  ): Promise<McpToolResponse> {
+  async callTool(name: string, args: unknown, signal?: AbortSignal): Promise<McpToolResponse> {
     try {
-      if (name === 'generate_image') {
-        return await this.handleGenerateImage(args, signal)
+      if (name !== 'generate_image') {
+        throw new PublicImageError('INVALID_INPUT', 'Unknown tool.', 'Use generate_image.')
       }
-      throw new Error(`Unknown tool: ${name}`)
+      return await this.generateImage(args, signal)
     } catch (error) {
-      const toolError = toError(error)
-      this.logger.error('mcp-server', 'Tool execution failed', toolError)
-      return ErrorHandler.handleError(toolError)
-    }
-  }
-
-  private getPromptGenerator(
-    config: Config,
-    providerName: ImageProvider,
-    provider: ImageProviderDefinition
-  ): Promise<StructuredPromptGenerator> {
-    const cached = this.promptGenerators.get(providerName)
-    if (cached !== undefined) {
-      return cached
-    }
-
-    const pending = Promise.all([
-      import('../business/structuredPromptGenerator.js'),
-      provider.createTextClient(config),
-    ])
-      .then(([{ createStructuredPromptGenerator }, client]) =>
-        createStructuredPromptGenerator(client, provider.maxPromptTokens)
-      )
-      .catch((error: unknown) => {
-        this.promptGenerators.delete(providerName)
-        throw error
-      })
-    this.promptGenerators.set(providerName, pending)
-    return pending
-  }
-
-  /**
-   * Send the prompt for enhancement and report the outcome. A failed
-   * enhancement is not fatal: the original prompt is used instead.
-   */
-  private async enhancePrompt(
-    generator: StructuredPromptGenerator,
-    params: GenerateImageParams,
-    context: { inputImages: ReferenceImage[]; signal?: AbortSignal }
-  ): Promise<ImagePrompt> {
-    const promptResult = await generator.generateStructuredPrompt(params.prompt, {
-      features: buildFeatureFlags(params),
-      ...(context.inputImages.length > 0 && { inputImages: context.inputImages }),
-      ...(params.purpose !== undefined && { purpose: params.purpose }),
-      ...(params.transparentBackground !== undefined && {
-        transparentBackground: params.transparentBackground,
-      }),
-      ...(params.category !== undefined && { category: params.category }),
-      ...(context.signal !== undefined && { signal: context.signal }),
-    })
-    context.signal?.throwIfAborted()
-
-    if (!promptResult.success) {
-      this.logger.warn('mcp-server', 'Using original prompt', {
-        error: promptResult.error.message,
-      })
-      return { prompt: params.prompt, contextMethod: 'original_prompt' }
-    }
-
-    this.logger.info('mcp-server', 'Structured prompt generated', {
-      originalLength: params.prompt.length,
-      structuredLength: promptResult.data.length,
-    })
-    return { prompt: promptResult.data, contextMethod: 'structured_prompt' }
-  }
-
-  private async handleGenerateImage(args: unknown, signal?: AbortSignal): Promise<McpToolResponse> {
-    const result = await ErrorHandler.wrapWithResultType(
-      () => this.generateImage(args, signal),
-      'image-generation'
-    )
-
-    if (result.success) {
-      return result.data
-    }
-
-    return buildErrorResponse(result.error)
-  }
-
-  /**
-   * One image generation, in order: validate, resolve config and provider,
-   * load any input image, enhance the prompt, generate, then save. Runs inside
-   * the caller's error boundary, so a failed step throws.
-   */
-  private async generateImage(args: unknown, signal?: AbortSignal): Promise<McpToolResponse> {
-    const startedAt = performance.now()
-    signal?.throwIfAborted()
-    const params = unwrapOrThrow(validateGenerateImageParams(args))
-
-    const sanitizedFileName = params.fileName
-      ? this.securityManager.sanitizeFilename(params.fileName)
-      : undefined
-    const preferredOutputFormat = resolvePreferredOutputFormat(sanitizedFileName)
-
-    const config = unwrapOrThrow(getConfig())
-
-    // Reject an unusable output path before anything is sent upstream.
-    unwrapOrThrow(
-      this.securityManager.sanitizeFilePath(
-        path.join(config.imageOutputDir, sanitizedFileName ?? 'image.png')
-      )
-    )
-
-    const providerName = params.provider ?? config.imageProvider
-    unwrapOrThrow(validateProviderCredentials(config, providerName))
-
-    const inputPaths = params.inputImagePaths ?? []
-    if (inputPaths.length > MAX_INPUT_IMAGES[providerName]) {
-      throw new InputValidationError(
-        `${providerName} accepts at most ${MAX_INPUT_IMAGES[providerName]} input images`,
-        'Reduce the number of paths in inputImagePaths'
-      )
-    }
-    const inputImages: ReferenceImage[] = []
-    for (const [index, inputPath] of inputPaths.entries()) {
       signal?.throwIfAborted()
-      try {
-        inputImages.push(await readInputImage(inputPath))
-      } catch (error) {
-        const readError = toError(error)
-        readError.message = `Input image ${index + 1}: ${readError.message}`
-        throw readError
+      const failure = error instanceof Error ? error : toError(error)
+      if (failure instanceof PublicImageError) {
+        return buildPublicImageError({
+          code: failure.code,
+          message: failure.message,
+          suggestion: failure.suggestion,
+          ...(failure.details && { details: failure.details }),
+        })
+      }
+      return buildErrorResponse(failure)
+    }
+  }
+
+  private async generateImage(args: unknown, callerSignal?: AbortSignal): Promise<McpToolResponse> {
+    const start = performance.now()
+    callerSignal?.throwIfAborted()
+    const validated = unwrapOrThrow(
+      validateGenerateImageRequest(args, this.binding.capabilities, this.binding.nativeVariables)
+    )
+    validateModelCapabilities(this.binding.capabilities, validated.request)
+    const request = validated.request
+    const format = imageFormat(request)
+    const output = createOutputPlan({
+      outputDir: this.binding.config.outputDir,
+      ...(request.fileName && { fileName: request.fileName }),
+      ...(format && { outputFormat: format }),
+      provider: this.binding.config.provider,
+      model: this.binding.config.model,
+    })
+    const reservation = this.budget.reserve({
+      ...(callerSignal && { signal: callerSignal }),
+      timeoutMs: IMAGE_REQUEST_TIMEOUT_MS,
+    })
+    let lease: RequestLease | undefined
+    try {
+      const inputPaths = request.inputImagePaths ?? []
+      const references: LoadedImageReference[] = []
+      let totalBytes = 0
+      for (const inputPath of inputPaths) {
+        const image = await readBoundInputImage(inputPath)
+        totalBytes += image.data.byteLength
+        if (image.data.byteLength > 10 * 1024 * 1024 || totalBytes > 32 * 1024 * 1024) {
+          throw new PublicImageError(
+            'INPUT_LIMIT',
+            'Reference images exceed the request size limit.',
+            'Use fewer or smaller reference images.'
+          )
+        }
+        references.push(image)
+      }
+      lease = await reservation.admit(totalBytes)
+      const prepared = unwrapOrThrow(
+        this.binding.preflight({
+          request,
+          operation: validated.operation,
+          referenceByteLengths: references.map((reference) => reference.data.length),
+        })
+      )
+      const result = await this.binding.execute({
+        prompt: request.prompt,
+        operation: validated.operation,
+        nativeParams: prepared,
+        references,
+        output,
+        ...(request.outputFormat && { outputFormat: request.outputFormat }),
+        signal: lease.signal,
+      })
+      lease.signal.throwIfAborted()
+      const target = Object.values(output.targets).find(
+        (candidate) => candidate?.mimeType === result.mimeType
+      )
+      if (!target) {
+        throw new PublicImageError(
+          'UPSTREAM_RESPONSE',
+          'Image format does not match output options.',
+          'Retry with a supported output format.'
+        )
+      }
+      const processingTime = (): number =>
+        Math.min(IMAGE_REQUEST_TIMEOUT_MS, Math.round(performance.now() - start))
+      await publishImage(output, result.data, target.filePath, {
+        signal: lease.signal,
+        maxImageBytes: this.binding.capabilities.limits?.maxImageBytes ?? 32 * 1024 * 1024,
+        provider: this.binding.config.provider,
+        model: this.binding.config.model,
+        processingTime,
+      })
+      return buildPublishedImageResponse({
+        fileUri: target.fileUri,
+        fileName: target.fileName,
+        mimeType: result.mimeType,
+        provider: this.binding.config.provider,
+        model: this.binding.config.model,
+        processingTime: processingTime(),
+      })
+    } finally {
+      lease?.release()
+      if (!lease) {
+        reservation.release()
       }
     }
-
-    const imageOptions = buildImageOptions(params, inputImages, preferredOutputFormat)
-    signal?.throwIfAborted()
-    const provider = getImageProviderDefinition(providerName)
-    const adapter = await provider.loadImageAdapter()
-    signal?.throwIfAborted()
-    unwrapOrThrow(adapter.validateOptions(imageOptions, config))
-
-    let imageClient = this.imageClients.get(providerName)
-    if (!imageClient) {
-      imageClient = unwrapOrThrow(adapter.createClient(config))
-      this.imageClients.set(providerName, imageClient)
-    }
-
-    let imagePrompt: ImagePrompt
-    if (config.skipPromptEnhancement) {
-      this.logger.info('mcp-server', 'Prompt enhancement skipped (SKIP_PROMPT_ENHANCEMENT=true)')
-      imagePrompt = { prompt: params.prompt, contextMethod: 'skipped' }
-    } else {
-      const generator = await this.getPromptGenerator(config, providerName, provider)
-      signal?.throwIfAborted()
-      imagePrompt = await this.enhancePrompt(generator, params, {
-        inputImages,
-        ...(signal !== undefined && { signal }),
-      })
-    }
-
-    const generationResult = await imageClient.generateImage({
-      prompt: imagePrompt.prompt,
-      ...imageOptions,
-      ...(signal && { signal }),
-    })
-    signal?.throwIfAborted()
-
-    const generatedImage = unwrapOrThrow(generationResult)
-    const mimeType = generatedImage.metadata.mimeType
-    const { fileName, requestedExtension, corrected } = resolveOutputFileName(
-      params.fileName,
-      sanitizedFileName,
-      mimeType
-    )
-    if (corrected) {
-      this.logger.warn(
-        'mcp-server',
-        'Output filename extension corrected to match generated MIME type',
-        {
-          requestedExtension,
-          savedExtension: path.extname(fileName),
-          mimeType,
-        }
-      )
-    }
-    const outputPath = path.join(config.imageOutputDir, fileName)
-
-    const sanitizedPath = unwrapOrThrow(this.securityManager.sanitizeFilePath(outputPath))
-    const savedPath = unwrapOrThrow(await saveImage(generatedImage.imageData, sanitizedPath))
-
-    return buildSuccessResponse(generatedImage, savedPath, {
-      processingTime: Math.round(performance.now() - startedAt),
-      contextMethod: imagePrompt.contextMethod,
-    })
   }
 
-  public initialize(): Server {
-    const server = new Server(this.getServerInfo(), {
-      capabilities: {
-        tools: {},
-      },
-    })
-
-    server.setRequestHandler(ListToolsRequestSchema, async (): Promise<ListToolsResult> => {
-      return this.getToolsList()
-    })
-
+  initialize(): Server {
+    const server = new Server(this.getServerInfo(), { capabilities: { tools: {} } })
+    server.setRequestHandler(
+      ListToolsRequestSchema,
+      async (): Promise<ListToolsResult> => this.getToolsList()
+    )
     server.setRequestHandler(
       CallToolRequestSchema,
       async (request, { signal }): Promise<CallToolResult> => {
-        const { name, arguments: args } = request.params
-        const result = await this.callTool(name, args, signal)
-        const response: CallToolResult = {
-          content: result.content,
-          isError: result.isError,
-        }
-        return response
+        const result = await this.callTool(request.params.name, request.params.arguments, signal)
+        return { content: result.content, isError: result.isError }
       }
     )
     return server
   }
 }
 
-export function createMCPServer(config: Partial<MCPServerConfig> = {}): MCPServerImpl {
-  return new MCPServerImpl(config)
+export function createMCPServer(
+  config: Partial<MCPServerConfig> = {},
+  binding?: ImageProviderBinding,
+  registry?: ImageProviderRegistry
+): MCPServerImpl {
+  return new MCPServerImpl(config, binding, registry)
 }

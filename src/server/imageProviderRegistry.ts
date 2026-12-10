@@ -1,16 +1,22 @@
 import type {
   ImageApiParams,
   ImageClient,
+  ImageProviderBinding,
   ModelCapabilities,
   ImageProvider as Platform,
-  ResolvedImageJob,
 } from '../api/imageClient.js'
 import { validateInputImages } from '../api/inputImages.js'
+import { openAIImageProvider } from '../api/openai/capabilities.js'
 import type { TextClient } from '../api/textClient.js'
 import type { InstanceConfig, NormalizedImage } from '../types/image.js'
 import type { ImageProvider } from '../types/mcp.js'
 import { type Result, unwrapOrThrow } from '../types/result.js'
-import { type Config, parseImageBaseUrl, readInstanceConfig } from '../utils/config.js'
+import {
+  type Config,
+  PLATFORM_NATIVE_VARIABLES,
+  parseImageBaseUrl,
+  readInstanceConfig,
+} from '../utils/config.js'
 import { ConfigError } from '../utils/errors.js'
 
 function bindNativeOptions(
@@ -36,14 +42,7 @@ function bindNativeOptions(
   return Object.freeze(options)
 }
 
-interface ImageProviderBinding {
-  readonly config: InstanceConfig
-  readonly capabilities: ModelCapabilities
-  preflight(input: Parameters<Platform['preflight']>[2]): ReturnType<Platform['preflight']>
-  execute(job: Omit<ResolvedImageJob, 'config' | 'capabilities'>): Promise<NormalizedImage>
-}
-
-interface ImageProviderRegistry {
+export interface ImageProviderRegistry {
   bind(env?: NodeJS.ProcessEnv): ImageProviderBinding
 }
 
@@ -56,6 +55,7 @@ function createBinding(
   return {
     config,
     capabilities,
+    nativeVariables: Object.keys(platform.nativeVariables),
     preflight: (input) => platform.preflight(config, capabilities, input),
     async execute(job): Promise<NormalizedImage> {
       try {
@@ -98,11 +98,17 @@ export function createImageProviderRegistry(
   if (providers.size !== definitions.length) {
     throw new Error('Duplicate image provider registration.')
   }
-  const nativeOwners = new Map(
-    definitions.flatMap((platform) =>
-      Object.keys(platform.nativeVariables).map((variable) => [variable, platform.id] as const)
-    )
-  )
+  const nativeOwners = new Map<string, string>()
+  for (const [owner, variables] of Object.entries(PLATFORM_NATIVE_VARIABLES)) {
+    for (const variable of variables) {
+      nativeOwners.set(variable, owner)
+    }
+  }
+  for (const platform of definitions) {
+    for (const variable of Object.keys(platform.nativeVariables)) {
+      nativeOwners.set(variable, platform.id)
+    }
+  }
 
   return {
     bind(env = process.env): ImageProviderBinding {
@@ -207,4 +213,9 @@ const IMAGE_PROVIDERS = {
 
 export function getImageProviderDefinition(provider: ImageProvider): ImageProviderDefinition {
   return IMAGE_PROVIDERS[provider]
+}
+
+/** Construct the production registry with the OpenAI profile for Phase 3. */
+export function createProductionImageProviderRegistry(): ImageProviderRegistry {
+  return createImageProviderRegistry([openAIImageProvider])
 }

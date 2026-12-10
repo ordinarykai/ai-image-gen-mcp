@@ -55,6 +55,18 @@ const LEGACY_IMAGE_SETTINGS = {
   SKIP_PROMPT_ENHANCEMENT: 'Remove SKIP_PROMPT_ENHANCEMENT and prepare prompts in the client.',
 }
 
+/**
+ * @public Ownership of every platform's native variable, so a bound instance can
+ * reject variables that belong to a different platform even when that platform
+ * is not registered in this process. Registered platforms may add more entries.
+ */
+export const PLATFORM_NATIVE_VARIABLES: Readonly<Record<ImageProvider, readonly string[]>> =
+  Object.freeze({
+    openai: ['OPENAI_IMAGE_QUALITY'],
+    gemini: ['GEMINI_THINKING_LEVEL'],
+    seedream: ['SEEDREAM_OPTIMIZE_PROMPT_MODE'],
+  })
+
 /** @public Also checks provider-owned default endpoints when binding an instance. */
 export function parseImageBaseUrl(value: string): string {
   const url = URL.parse(value)
