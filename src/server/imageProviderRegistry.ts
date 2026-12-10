@@ -1,3 +1,4 @@
+import { geminiImageProvider } from '../api/gemini/capabilities.js'
 import type {
   ImageApiParams,
   ImageClient,
@@ -7,6 +8,7 @@ import type {
 } from '../api/imageClient.js'
 import { validateInputImages } from '../api/inputImages.js'
 import { openAIImageProvider } from '../api/openai/capabilities.js'
+import { seedreamImageProvider } from '../api/seedream/capabilities.js'
 import type { TextClient } from '../api/textClient.js'
 import type { InstanceConfig, NormalizedImage } from '../types/image.js'
 import type { ImageProvider } from '../types/mcp.js'
@@ -215,7 +217,11 @@ export function getImageProviderDefinition(provider: ImageProvider): ImageProvid
   return IMAGE_PROVIDERS[provider]
 }
 
-/** Construct the production registry with the OpenAI profile for Phase 3. */
+/** Construct the production registry with the migrated platform modules. */
 export function createProductionImageProviderRegistry(): ImageProviderRegistry {
-  return createImageProviderRegistry([openAIImageProvider])
+  return createImageProviderRegistry([
+    openAIImageProvider,
+    geminiImageProvider,
+    seedreamImageProvider,
+  ])
 }
