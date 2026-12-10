@@ -48,6 +48,7 @@ describe('FileManager', () => {
 
       // Directory junctions exercise real path resolution without Windows symlink privileges.
       const useJunction = process.platform === 'win32'
+      await fs.rm(linkPath, { recursive: true, force: true })
       await fs.symlink(
         useJunction ? targetDir : targetPath,
         linkPath,
