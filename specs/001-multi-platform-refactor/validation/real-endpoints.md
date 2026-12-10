@@ -4,7 +4,7 @@
 
 ## 状态
 
-**部分已验证**：OpenAI 平台经真实兼容网关完成文生图与有序多图编辑（此前一次 429 限流，稍后重试成功）。Gemini Developer API、BytePlus ModelArk Seedream 与需要人工交互的 MCP 宿主/Skill 客户端流程仍为待验证，原因见文末。
+**部分已验证**：OpenAI 平台经真实兼容网关完成文生图与有序多图编辑（此前一次 429 限流，稍后重试成功）；Seedream 平台经火山方舟国内真实端点完成文生图与带 alpha 的 PNG 编辑。Gemini Developer API 与需要人工交互的 MCP 宿主/Skill 客户端流程仍为待验证，原因见文末。
 
 验收方式：以真实凭证启动 `dist/index.js` 的真实 stdio 子进程，用 MCP SDK 客户端执行 `initialize`、`tools/list`、`tools/call`，不经过任何模拟上游。凭证仅通过进程环境变量传入，未写入仓库文件。
 
@@ -28,16 +28,38 @@
 - `isError=false`，耗时 37,718 ms，落盘 `edited-cup.png` 1,746,552 字节、签名 `89504e470d0a1a0a`。目视核对杯子由绿变深蓝，形状、木质桌面与光照保持，参考图顺序与提示词分工在真实网关上生效。
 - `fileName` 表达的 `.png` 偏好与上游实际格式一致，最终扩展名为 PNG；编辑经真实流式 multipart 提交到兼容端点完成。
 
+## 已验证：Seedream 国内端点（火山方舟）
+
+此前海外 BytePlus key 有效但账号未开通任何 Seedream 模型（`404 ModelNotOpen`，含财务签约资格错误），改用国内火山方舟账号完成真实验收。
+
+端点与服务：
+
+- `IMAGE_PROVIDER=seedream`、`IMAGE_MODEL=doubao-seedream-5-0-flash-260915`、`IMAGE_MODEL_PROFILE=dola-seedream-5-0-pro-260628`、`IMAGE_API_BASE_URL=https://ark.cn-beijing.volces.com/api/v3`、`IMAGE_OUTPUT_DIR` 为本机临时短路径。别名通过能力配置绑定到项目已实现的 5.0 Pro 能力，上游收到真实模型名。
+- `GET /api/v3/models` 返回 200，含 `doubao-seedream-5-0-flash-260915` 等图像模型；空 prompt 探测该模型返回 `MissingParameter` 而非 `NotFound`，确认账号已开通，其他未开通模型返回 `InvalidEndpointOrModel.NotFound`。
+- `tools/list` 仅暴露 `generate_image`，schema 字段与 OpenAI 实例一致且不含 `useGoogleSearch`，握手 348 ms。
+
+直接调用（验证指南步骤 1）：
+
+- 调用 `{"prompt":"A red origami fox on a white background", "outputFormat":"png"}`，`isError=false`，耗时 13,267 ms。
+- 落盘 `seedream-cn-t2i.png` 5,048,571 字节、签名 `89504e470d0a1a0a`（合法 PNG）；PNG IHDR 为 2048×2048、8 位 RGB（colorType=2），MIME `image/png`。
+- metadata 为 `provider=seedream`、`model=doubao-seedream-5-0-flash-260915`、`processingTime`，证明别名绑定未篡改上游模型名。
+
+带 alpha 的编辑（验证指南步骤 3 的 Seedream alpha 部分）：
+
+- 本地构造 1024×1024 的 RGBA PNG（左半不透明、右半透明）作单张参考图，请求 `transparentBackground:true` 与 `outputFormat:png`。
+- `isError=false`，耗时 23,040 ms；落盘 `seedream-cn-alpha.png` 6,536,838 字节、签名 `89504e470d0a1a0a`；PNG IHDR 为 2048×2048、8 位 **RGBA（colorType=6，含真实 alpha 通道）**，透明背景编辑在真实上游生效。
+- 图片文件较大，本环境无缩图工具，未做目视内容核对；以文件签名、IHDR 尺寸/色彩类型、字节数、MIME 与 metadata 作为机器可核对证据。
+
 ## 仍待验证
 
 - **Skill 文案与宿主交互（步骤 2）**：本环境无支持 `image-prompt-guide` 的交互式 MCP 客户端宿主，无法演练客户端安装、引号内文字“春日限定”提示词的提交核对与人工打开文件；该部分在回环 HTTP 与真实 stdio 下已按 `quickstart.md` 用精确提示词和调用次数核对（见本地验收）。
 - **Gemini Developer API（步骤 3）**：无 Google Developer API 真实凭证，真实搜索与显式 PNG/JPEG 仅在回环端点核对。
-- **BytePlus ModelArk Seedream（步骤 3）**：已取得真实 API key 并确认有效（`GET /api/v3/models` 返回 200，含项目绑定的 `dola-seedream-5-0-pro-260628`）；但该账号尚未开通任何 Seedream 模型，`POST /images/generations` 对 5.5/5.0-pro/5.0-flash/5.0/4.5/4.0 均返回 `404 ModelNotOpen`，真实文生图与 alpha 编辑因此未能执行（仍在回环端点核对）。下一步：在 Ark 控制台为账号开通 Seedream 模型或领取免费额度后重跑。
-- **三个独立平台文档入口演练（步骤 4）**：README 与 `docs/providers/*.md` 已按配置合同核对；真实凭证仅覆盖 OpenAI 兼容端点。
+- **三个独立平台文档入口演练（步骤 4）**：README 与 `docs/providers/*.md` 已按配置合同核对；真实凭证覆盖 OpenAI 兼容端点与 Seedream 国内端点，Gemini 文档未做真实演练。
+- **海外 BytePlus Seedream**：海外 key 有效但账号未开通模型且财务签约未完成（`OperationDenied.TradeError.NotPaymentQualified`），已改用国内端点完成等价验收；海外端点本身未验证。
 
 ## 本地回环与真实 stdio 已覆盖（补充）
 
 - 三个平台各自绑定到显式模型，`tools/list` 只声明绑定能力支持的参数；直接提示词保留原文；每条成功恰有一次图像请求、零次文字请求，返回不超过 2 KiB。
 - 缺失/冲突配置和旧输入在访问上游前被拒绝；真实 stdio 子进程握手、`tools/list` 与 `tools/call` 回归通过（见测试与 `performance-comparison.json`）。
 
-具备 Gemini/Seedream 凭证与交互式宿主后，按上文“仍待验证”逐项补入本文并将对应状态改为“已验证”。
+具备 Gemini 凭证与交互式宿主后，按上文“仍待验证”逐项补入本文并将对应状态改为“已验证”。
