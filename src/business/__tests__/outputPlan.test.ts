@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { imageFixture } from '../../tests/helpers/imageFixtures.js'
+import { parseToolPayload } from '../../tests/helpers/inspect.js'
 import type { OutputTarget } from '../../types/image.js'
 import { createOutputPlan, publishImage } from '../fileManager.js'
 
@@ -51,7 +52,11 @@ describe('planned image publication', () => {
         model: 'nano',
         processingTime: 1,
       })
-      expect(result).toEqual(target)
+      expect(result.isError).toBe(false)
+      expect(parseToolPayload(result)).toEqual({
+        resource: { uri: target.fileUri, name: target.fileName, mimeType: target.mimeType },
+        metadata: { provider: 'gemini', model: 'nano', processingTime: 1 },
+      })
       expect(await readFile(target.filePath)).toEqual(imageFixture('png'))
       expect((await readdir(root)).filter((name) => name.endsWith('.tmp'))).toEqual([])
     } finally {
@@ -118,7 +123,7 @@ describe('planned image publication', () => {
           model: 'flare',
           processingTime: 1,
         })
-      ).rejects.toThrow(/symbolic link/)
+      ).rejects.toMatchObject({ code: 'FILE_WRITE_FAILED' })
       expect(await readFile(realPath, 'utf8')).toBe('previous')
       expect((await readdir(root)).filter((name) => name.endsWith('.tmp'))).toEqual([])
     } finally {
@@ -162,7 +167,7 @@ describe('planned image publication', () => {
           provider: 'openai',
           model: 'flare',
         })
-      ).toThrow(/regular file/)
+      ).toThrow(expect.objectContaining({ code: 'FILE_WRITE_FAILED' }))
     } finally {
       await rm(root, { recursive: true, force: true })
     }

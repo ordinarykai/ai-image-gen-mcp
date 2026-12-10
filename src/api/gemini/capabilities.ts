@@ -1,10 +1,12 @@
 import { validateGenerateImageRequest } from '../../business/inputValidator.js'
 import type { InstanceConfig, NormalizedImage } from '../../types/image.js'
+import { MAX_IMAGE_SIZE, MAX_TOTAL_REFERENCE_BYTES } from '../../types/image.js'
 import type { Result } from '../../types/result.js'
 import { Err, Ok } from '../../types/result.js'
 import { ConfigError, PublicImageError } from '../../utils/errors.js'
 import { extractStatusCode, UpstreamImageError } from '../errorClassification.js'
 import type { ImageJobPreflight, ImageProvider, ModelCapabilities } from '../imageClient.js'
+import { checkGeminiBodyBudget, MAX_GEMINI_REQUEST_BODY_BYTES } from './geminiRequest.js'
 
 const THINKING_LEVELS = ['minimal', 'medium', 'high'] as const
 const STANDARD_ASPECT_RATIOS = [
@@ -35,7 +37,6 @@ const PANORAMIC_ASPECT_RATIOS = [
   '16:9',
   '21:9',
 ] as const
-const MAX_INLINE_REQUEST_BYTES = 20_000_000
 
 interface GeminiCapabilityOptions {
   readonly imageSizes: readonly string[]
@@ -61,9 +62,9 @@ function geminiCapabilities(options: GeminiCapabilityOptions): ModelCapabilities
       referenceMimeTypes: ['image/png', 'image/jpeg', 'image/webp'],
     },
     limits: {
-      maxRequestBodyBytes: MAX_INLINE_REQUEST_BYTES - 1,
-      maxReferenceBytes: 10 * 1024 * 1024,
-      maxTotalReferenceBytes: 32 * 1024 * 1024,
+      maxRequestBodyBytes: MAX_GEMINI_REQUEST_BODY_BYTES,
+      maxReferenceBytes: MAX_IMAGE_SIZE,
+      maxTotalReferenceBytes: MAX_TOTAL_REFERENCE_BYTES,
     },
     nativeOptions: options.thinking
       ? { thinkingLevel: { values: THINKING_LEVELS, defaultValue: 'medium' } }
@@ -166,7 +167,7 @@ export const geminiImageProvider: ImageProvider = {
     }
     if (
       validated.data.operation !== input.operation ||
-      (validated.data.request.inputImagePaths?.length ?? 0) !== input.referenceByteLengths.length
+      (validated.data.request.inputImagePaths?.length ?? 0) !== input.references.length
     ) {
       return Err(
         new PublicImageError(
@@ -177,17 +178,26 @@ export const geminiImageProvider: ImageProvider = {
       )
     }
     const request = validated.data.request
-    return Ok({
+    const thinking = config.nativeOptions['thinkingLevel']?.toUpperCase()
+    const params = {
       model: config.model,
-      ...(Object.hasOwn(boundCapabilities.nativeOptions, 'thinkingLevel') && {
-        thinkingLevel: config.nativeOptions['thinkingLevel'],
-      }),
+      ...(thinking !== undefined && { thinkingLevel: thinking }),
       imageSize: request.imageSize ?? '1K',
       ...(request.aspectRatio && { aspectRatio: request.aspectRatio }),
       ...(request.outputFormat && { outputFormat: request.outputFormat }),
       ...(request.transparentBackground && { transparentBackground: true }),
       ...(request.useGoogleSearch && { googleSearch: true }),
-    })
+    }
+    const budget = checkGeminiBodyBudget(
+      request.prompt,
+      params,
+      input.references,
+      boundCapabilities.limits?.maxRequestBodyBytes
+    )
+    if (!budget.success) {
+      return budget
+    }
+    return Ok(params)
   },
   async loadTransport(): Promise<
     (job: import('../imageClient.js').ResolvedImageJob) => Promise<NormalizedImage>

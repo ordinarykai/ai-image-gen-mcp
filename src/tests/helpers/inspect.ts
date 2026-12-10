@@ -42,7 +42,7 @@ export function parseJsonObject(text: string, what = 'JSON payload'): Record<str
  * server's own `McpToolResponse` and an MCP client's `CallToolResult` can be
  * inspected through one runtime-checked reader.
  */
-export function firstContentText(result: unknown): string {
+function firstContentText(result: unknown): string {
   const content = expectRecord(result, 'tool result')['content']
   if (!Array.isArray(content)) {
     throw new Error('Expected tool result content to be an array')

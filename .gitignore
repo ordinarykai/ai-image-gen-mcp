@@ -45,3 +45,5 @@ output/
 # Language-specific files (excluded from version control)
 CLAUDE.md
 .claude/
+/node-compile-cache/
+/.workbuddy/

@@ -1,6 +1,4 @@
-import * as path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { SecurityError } from '../errors'
 import { SecurityManager } from '../security'
 
 describe('SecurityManager', () => {
@@ -8,74 +6,6 @@ describe('SecurityManager', () => {
 
   beforeEach(() => {
     securityManager = new SecurityManager()
-  })
-
-  describe('file path sanitization', () => {
-    it('should reject path with null byte', () => {
-      const inputPath = './output/image.png\0'
-
-      const result = securityManager.sanitizeFilePath(inputPath)
-
-      expect(result.success).toBe(false)
-      if (!result.success) {
-        expect(result.error).toBeInstanceOf(SecurityError)
-        expect(result.error.message).toBe('Null byte detected in file path')
-      }
-    })
-
-    it('should reject path traversal attempt with ../', () => {
-      const inputPath = '../../../etc/passwd'
-
-      const result = securityManager.sanitizeFilePath(inputPath)
-
-      expect(result.success).toBe(false)
-      if (!result.success) {
-        expect(result.error).toBeInstanceOf(SecurityError)
-        expect(result.error.message).toBe('Path traversal attempt detected')
-      }
-    })
-
-    it('should reject path outside allowed directories', () => {
-      const inputPath = '/var/log/system.log'
-
-      const result = securityManager.sanitizeFilePath(inputPath)
-
-      expect(result.success).toBe(false)
-      if (!result.success) {
-        expect(result.error).toBeInstanceOf(SecurityError)
-        expect(result.error.message).toBe('File path outside allowed directories')
-      }
-    })
-
-    it('should resolve a relative path within the current working directory', () => {
-      const result = securityManager.sanitizeFilePath('./temp/output.png')
-
-      expect(result.success).toBe(true)
-      if (result.success) {
-        expect(result.data).toBe(path.join(process.cwd(), 'temp', 'output.png'))
-      }
-    })
-
-    it('should allow path within temp directory', () => {
-      const root = path.parse(process.cwd()).root
-      const tempPath = path.join(root, 'tmp', 'test-image.png')
-
-      const result = securityManager.sanitizeFilePath(tempPath)
-
-      expect(result.success).toBe(true)
-      if (result.success) {
-        expect(result.data).toBe(tempPath)
-      }
-    })
-
-    it('should reject a sibling directory that only shares an allowed path prefix', () => {
-      const result = securityManager.sanitizeFilePath('/tmp-escape/image.png')
-
-      expect(result.success).toBe(false)
-      if (!result.success) {
-        expect(result.error.message).toBe('File path outside allowed directories')
-      }
-    })
   })
 
   describe('file name sanitization', () => {

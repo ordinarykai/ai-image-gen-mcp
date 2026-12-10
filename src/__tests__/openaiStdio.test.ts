@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,21 +8,79 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { describe, expect, it } from 'vitest'
 import { imageFixture } from '../tests/helpers/imageFixtures.js'
 import {
+  expectDefined,
   expectString,
   parseJsonObject,
   parseToolPayload,
   readPath,
 } from '../tests/helpers/inspect.js'
 
+interface Capture {
+  path: string | undefined
+  authorization: string | undefined
+  body: Buffer
+  contentType: string
+}
+
+async function checkStdioEdits(
+  client: Client,
+  requests: readonly Capture[],
+  outputDir: string,
+  image: Buffer
+): Promise<void> {
+  const prompt =
+    'Image 1 is the poster. Change only its title to "春日限定". If supplied, use image 2 only for the lettering style.'
+  const references = [image, imageFixture('png-alpha')]
+  const paths = await Promise.all(
+    references.map(async (bytes, index) => {
+      const path = join(outputDir, `reference-${index + 1}.png`)
+      await writeFile(path, bytes)
+      return path
+    })
+  )
+  for (const count of [1, 2]) {
+    const edited = await client.callTool({
+      name: 'generate_image',
+      arguments: { prompt, inputImagePaths: paths.slice(0, count) },
+    })
+    expect(edited.isError).toBe(false)
+    expect(requests).toHaveLength(count + 1)
+    const sent = expectDefined(requests[count], 'edit HTTP request')
+    expect(sent.path).toBe('/custom/v1/images/edits')
+    expect(sent.authorization).toBe('Bearer test-key')
+    const multipart = await new Response(new Uint8Array(sent.body), {
+      headers: { 'content-type': sent.contentType },
+    }).formData()
+    expect(multipart.get('model')).toBe('relay-image-v2')
+    expect(multipart.get('quality')).toBe('auto')
+    expect(multipart.get('prompt')).toBe(prompt)
+    const uploads = multipart.getAll('image[]')
+    expect(uploads).toHaveLength(count)
+    for (const [index, upload] of uploads.entries()) {
+      if (!(upload instanceof File)) {
+        throw new Error('Expected multipart file')
+      }
+      expect(Buffer.from(await upload.arrayBuffer())).toEqual(references[index])
+    }
+    const editedUri = expectString(
+      readPath(parseToolPayload(edited), 'resource', 'uri'),
+      'resource.uri'
+    )
+    expect(await readFile(fileURLToPath(editedUri))).toEqual(image)
+  }
+  const legacy = await client.callTool({
+    name: 'generate_image',
+    arguments: { prompt, blendImages: true, inputImagePaths: paths },
+  })
+  expect(readPath(parseToolPayload(legacy), 'error', 'code')).toBe('INVALID_INPUT')
+  expect(requests).toHaveLength(3)
+}
+
 describe('OpenAI stdio generation', () => {
   it.each([undefined, 'auto', 'low', 'medium', 'high', 'xhigh', 'max'])(
     'uses the bound model and native quality %s',
     async (quality) => {
-      const requests: {
-        path: string | undefined
-        authorization: string | undefined
-        body: string
-      }[] = []
+      const requests: Capture[] = []
       const image = imageFixture('png')
       const upstream = createServer(async (request, response) => {
         const chunks: Buffer[] = []
@@ -32,7 +90,8 @@ describe('OpenAI stdio generation', () => {
         requests.push({
           path: request.url,
           authorization: request.headers.authorization,
-          body: Buffer.concat(chunks).toString('utf8'),
+          body: Buffer.concat(chunks),
+          contentType: request.headers['content-type'] ?? '',
         })
         response.setHeader('content-type', 'application/json')
         response.end(JSON.stringify({ data: [{ b64_json: image.toString('base64') }] }))
@@ -79,7 +138,7 @@ describe('OpenAI stdio generation', () => {
         expect(requests).toHaveLength(1)
         expect(requests[0]?.path).toBe('/custom/v1/images/generations')
         expect(requests[0]?.authorization).toBe('Bearer test-key')
-        expect(parseJsonObject(requests[0]?.body ?? '')).toMatchObject({
+        expect(parseJsonObject(requests[0]?.body.toString('utf8') ?? '')).toMatchObject({
           model: 'relay-image-v2',
           prompt: '  Original prompt  ',
           quality: quality ?? 'auto',
@@ -88,6 +147,9 @@ describe('OpenAI stdio generation', () => {
         const payload = parseToolPayload(result)
         const uri = expectString(readPath(payload, 'resource', 'uri'), 'resource.uri')
         expect(await readFile(fileURLToPath(uri))).toEqual(image)
+        if (quality === undefined) {
+          await checkStdioEdits(client, requests, outputDir, image)
+        }
       } finally {
         await client.close()
         await new Promise<void>((resolve, reject) =>

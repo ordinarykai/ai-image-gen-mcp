@@ -8,19 +8,11 @@ import type { NormalizedImage } from '../../types/image.js'
 import { IMAGE_REQUEST_TIMEOUT_MS } from '../../types/image.js'
 import { UpstreamImageError } from '../errorClassification.js'
 import type { ResolvedImageJob } from '../imageClient.js'
-import { createImageFetch, normalizeBase64Image, readImageResponseJson } from '../imageTransport.js'
-
-type OpenAIQuality = 'auto' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+import { createImageFetch, normalizeJobImage, readImageResponseJson } from '../imageTransport.js'
+import { isOpenAIQuality, type OpenAIQuality } from './quality.js'
 
 function readQuality(value: unknown): OpenAIQuality {
-  if (
-    value === 'auto' ||
-    value === 'low' ||
-    value === 'medium' ||
-    value === 'high' ||
-    value === 'xhigh' ||
-    value === 'max'
-  ) {
+  if (isOpenAIQuality(value)) {
     return value
   }
   throw new UpstreamImageError('UPSTREAM_FAILURE', 'Invalid bound OpenAI quality.')
@@ -127,11 +119,9 @@ async function normalizeResponse(
 ): Promise<NormalizedImage> {
   const payload = await readImageResponseJson(response, job.signal)
   const format = readOutputFormat(job.nativeParams['output_format'])
-  return normalizeBase64Image(readSingleImage(payload), {
+  return normalizeJobImage(job, readSingleImage(payload), {
     outputFormat: format,
-    ...(job.capabilities.limits?.maxImageBytes !== undefined && {
-      maxImageBytes: job.capabilities.limits.maxImageBytes,
-    }),
+    transparentBackground: job.nativeParams['background'] === 'transparent',
   })
 }
 

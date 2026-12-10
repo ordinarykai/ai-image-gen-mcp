@@ -1,9 +1,8 @@
-import type { ImageProvider } from './mcp.js'
-
 export type ImageMimeType = 'image/png' | 'image/jpeg' | 'image/webp'
 
 /** @public Shared resource limits for input, transport, decoded output, and request lifetime. */
 export const MAX_IMAGE_SIZE = 10 * 1024 * 1024
+export const MAX_TOTAL_REFERENCE_BYTES = 32 * 1024 * 1024
 /** @public */
 export const MAX_RESPONSE_BYTES = 48 * 1024 * 1024
 /** @public */
@@ -37,7 +36,7 @@ export interface InstanceConfig {
   readonly apiKey: string
   readonly baseUrl: string
   readonly outputDir: string
-  readonly nativeOptions: Readonly<Record<string, string>>
+  readonly nativeOptions: Readonly<Partial<Record<string, string>>>
 }
 
 export interface LoadedImageReference {
@@ -55,8 +54,8 @@ export interface ReferenceDescriptor {
   readonly inputIndex: number
   /** Resolved real path, used to reopen the exact file after admission. */
   readonly absolutePath: string
-  /** MIME types the bound operation permits for this reference. */
-  readonly allowedMimeTypes: readonly ImageMimeType[]
+  /** MIME type selected during preflight from the reference extension. */
+  readonly mimeType: ImageMimeType
   /** Device and inode identity (and size) used to detect replacement. */
   readonly identity: string
   readonly byteLength: number
@@ -66,9 +65,3 @@ export interface ReferenceImage {
   data: Buffer | string
   mimeType: string
 }
-
-export const MAX_INPUT_IMAGES = {
-  gemini: 14,
-  openai: 16,
-  seedream: 10,
-} as const satisfies Record<ImageProvider, number>

@@ -97,6 +97,16 @@ claude mcp add --env "IMAGE_PROVIDER=openai" --env "IMAGE_MODEL=gpt-image-2.6-fl
 npx skills add ordinarykai/skills --skill image-prompt-guide
 ```
 
+编辑时，把主图放在第一位，把风格参考图放在第二位。请客户端用 Skill 写好只改标题的提示词，再将结果交给 `generate_image`。将下面的绝对路径换成本机文件。
+
+```json
+{
+  "prompt": "第一张是待编辑的招贴主图。只将主图标题替换为“春日限定”，字符必须原样保留。第二张只参考标题字形和配色。保持主图的构图、人物、背景、标志及其他文字。",
+  "inputImagePaths": ["/absolute/path/poster.png", "/absolute/path/title-style.png"],
+  "fileName": "spring-poster"
+}
+```
+
 ## 配置选项
 
 配置在启动时读取一次。缺失或无效配置会向 stderr 输出指明变量与改法的简短消息，并以非零状态退出；stdout 仅用于 MCP。

@@ -7,7 +7,6 @@ import {
   type ListToolsResult,
 } from '@modelcontextprotocol/sdk/types.js'
 import type { ImageProviderBinding, ModelCapabilities } from '../api/imageClient.js'
-import { assertInlineBudget, measureInlineRequestFromDescriptors } from '../api/inputImages.js'
 import {
   createOutputPlan,
   preflightReference,
@@ -18,23 +17,18 @@ import {
   createGenerateImageSchema,
   validateGenerateImageRequest,
 } from '../business/inputValidator.js'
-import { RequestBudget, type RequestLease } from '../business/requestBudget.js'
-import {
-  buildErrorResponse,
-  buildPublicImageError,
-  buildPublishedImageResponse,
-} from '../business/responseBuilder.js'
+import { RequestBudget } from '../business/requestBudget.js'
 import type { LoadedImageReference, ReferenceDescriptor } from '../types/image.js'
-import { IMAGE_REQUEST_TIMEOUT_MS, MAX_IMAGE_SIZE } from '../types/image.js'
-import type { GenerateImageRequest, MCPServerConfig, McpToolResponse } from '../types/mcp.js'
-import { unwrapOrThrow } from '../types/result.js'
 import {
-  FileOperationError,
-  InputValidationError,
-  PublicImageError,
-  SecurityError,
-  toError,
-} from '../utils/errors.js'
+  IMAGE_REQUEST_TIMEOUT_MS,
+  MAX_IMAGE_SIZE,
+  MAX_OUTPUT_IMAGE_BYTES,
+  MAX_TOTAL_REFERENCE_BYTES,
+} from '../types/image.js'
+import type { MCPServerConfig, McpToolResponse } from '../types/mcp.js'
+import { unwrapOrThrow } from '../types/result.js'
+import { PublicImageError } from '../utils/errors.js'
+import { ErrorHandler } from './errorHandler.js'
 import {
   createProductionImageProviderRegistry,
   type ImageProviderRegistry,
@@ -60,56 +54,25 @@ const DEFAULT_CONFIG: MCPServerConfig = {
   name: 'ai-image-gen-mcp-server',
   version: PACKAGE_VERSION,
 }
-function validateModelCapabilities(
-  capabilities: ModelCapabilities,
-  request: GenerateImageRequest
-): void {
-  const operation = request.inputImagePaths ? 'edit' : 'generate'
-  const rules = capabilities[operation]
-  if (!rules) {
+
+function referenceBytes(
+  descriptors: readonly ReferenceDescriptor[],
+  limits: ModelCapabilities['limits']
+): number {
+  const totalBytes = descriptors.reduce((total, item) => total + item.byteLength, 0)
+  const maxReference = Math.min(MAX_IMAGE_SIZE, limits?.maxReferenceBytes ?? MAX_IMAGE_SIZE)
+  const maxTotal = Math.min(
+    MAX_TOTAL_REFERENCE_BYTES,
+    limits?.maxTotalReferenceBytes ?? MAX_TOTAL_REFERENCE_BYTES
+  )
+  if (totalBytes > maxTotal || descriptors.some((item) => item.byteLength > maxReference)) {
     throw new PublicImageError(
-      'UNSUPPORTED_OPTION',
-      'This operation is unavailable.',
-      'Use a model that supports this operation.'
+      'INPUT_LIMIT',
+      'Reference images exceed the request size limit.',
+      'Use fewer or smaller reference images.'
     )
   }
-  const imageSize = request.imageSize
-  const ratio = request.aspectRatio
-  const format = request.outputFormat
-  const unsupported = [
-    imageSize !== undefined &&
-      !rules.imageSizes.includes(imageSize) &&
-      !(rules.allowsPixelSize && /^[1-9][0-9]*x[1-9][0-9]*$/u.test(imageSize)),
-    ratio !== undefined && !rules.aspectRatios.includes(ratio),
-    format !== undefined && !rules.outputFormats.includes(format),
-    request.transparentBackground === true && !rules.transparentBackground,
-    request.useGoogleSearch === true && !rules.googleSearch,
-    request.transparentBackground === true && format === 'jpeg',
-  ].some(Boolean)
-  if (unsupported) {
-    throw new PublicImageError(
-      'UNSUPPORTED_OPTION',
-      'The image options are unavailable for this operation.',
-      'Select supported values from tools/list.'
-    )
-  }
-}
-
-function schemaFor(capabilities: ModelCapabilities): ReturnType<typeof createGenerateImageSchema> {
-  return createGenerateImageSchema(capabilities)
-}
-
-function imageFormat(request: GenerateImageRequest): 'png' | 'jpeg' | undefined {
-  if (request.outputFormat) {
-    return request.outputFormat
-  }
-  if (request.fileName && /\.jpe?g$/iu.test(request.fileName)) {
-    return 'jpeg'
-  }
-  if (request.fileName && /\.png$/iu.test(request.fileName)) {
-    return 'png'
-  }
-  return undefined
+  return totalBytes
 }
 
 export class MCPServerImpl {
@@ -140,7 +103,7 @@ export class MCPServerImpl {
           name: 'generate_image',
           description:
             'Generate an image from the complete prompt or edit ordered reference images, then save it as a local file.',
-          inputSchema: schemaFor(this.binding.capabilities),
+          inputSchema: createGenerateImageSchema(this.binding.capabilities),
         },
       ],
     }
@@ -154,27 +117,7 @@ export class MCPServerImpl {
       return await this.generateImage(args, signal)
     } catch (error) {
       signal?.throwIfAborted()
-      const failure = error instanceof Error ? error : toError(error)
-      if (failure instanceof PublicImageError) {
-        return buildPublicImageError({
-          code: failure.code,
-          message: failure.message,
-          suggestion: failure.suggestion,
-          ...(failure.details && { details: failure.details }),
-        })
-      }
-      if (
-        failure instanceof SecurityError ||
-        failure instanceof InputValidationError ||
-        failure instanceof FileOperationError
-      ) {
-        return buildPublicImageError({
-          code: 'INVALID_INPUT',
-          message: 'The reference image could not be used.',
-          suggestion: 'Provide a valid, stable local image and retry.',
-        })
-      }
-      return buildErrorResponse(failure)
+      return ErrorHandler.handleImageError(error)
     }
   }
 
@@ -184,13 +127,16 @@ export class MCPServerImpl {
     const validated = unwrapOrThrow(
       validateGenerateImageRequest(args, this.binding.capabilities, this.binding.nativeVariables)
     )
-    validateModelCapabilities(this.binding.capabilities, validated.request)
     const request = validated.request
-    const format = imageFormat(request)
+    const format = request.outputFormat
+    const mimeTypes = this.binding.capabilities[validated.operation]?.responseMimeTypes ?? []
     const output = createOutputPlan({
       outputDir: this.binding.config.outputDir,
       ...(request.fileName && { fileName: request.fileName }),
       ...(format && { outputFormat: format }),
+      responseMimeTypes: request.transparentBackground
+        ? mimeTypes.filter((mimeType) => mimeType === 'image/png')
+        : mimeTypes,
       provider: this.binding.config.provider,
       model: this.binding.config.model,
     })
@@ -198,47 +144,27 @@ export class MCPServerImpl {
       ...(callerSignal && { signal: callerSignal }),
       timeoutMs: IMAGE_REQUEST_TIMEOUT_MS,
     })
-    let lease: RequestLease | undefined
     try {
       const inputPaths = request.inputImagePaths ?? []
-      const allowedMimeTypes =
-        validated.operation === 'edit'
-          ? (this.binding.capabilities.edit?.referenceMimeTypes ?? [])
-          : []
+      const allowedMimeTypes = this.binding.capabilities.edit?.referenceMimeTypes ?? []
       // Metadata-only preflight: no reference bytes are read before admission.
       const descriptors: ReferenceDescriptor[] = []
       for (const [index, inputPath] of inputPaths.entries()) {
-        descriptors.push(await preflightReference(inputPath, index + 1, allowedMimeTypes))
-      }
-      const totalBytes = descriptors.reduce((total, item) => total + item.byteLength, 0)
-      if (descriptors.some((item) => item.byteLength > MAX_IMAGE_SIZE)) {
-        throw new PublicImageError(
-          'INPUT_LIMIT',
-          'A reference image exceeds the size limit.',
-          'Use fewer or smaller reference images.'
+        descriptors.push(
+          await preflightReference(inputPath, index + 1, allowedMimeTypes, reservation.signal)
         )
       }
-      const inlineBudget = this.binding.capabilities.limits?.maxRequestBodyBytes
-      if (inlineBudget !== undefined) {
-        const estimate = measureInlineRequestFromDescriptors(descriptors, (placeholders) => ({
-          prompt: request.prompt,
-          images: placeholders.map((item) => `data:${item.mimeType};base64,${item.data}`),
-        }))
-        unwrapOrThrow(assertInlineBudget(descriptors, inlineBudget, estimate))
-      }
-      lease = await reservation.admit(totalBytes)
+      const limits = this.binding.capabilities.limits
+      const totalBytes = referenceBytes(descriptors, limits)
+      const prepared = unwrapOrThrow(
+        this.binding.preflight({ request, operation: validated.operation, references: descriptors })
+      )
+      const lease = await reservation.admit(totalBytes)
       // Reopen and verify identity, size and actual format within the reserved budget.
       const references: LoadedImageReference[] = []
       for (const descriptor of descriptors) {
-        references.push(await readAdmittedReference(descriptor))
+        references.push(await readAdmittedReference(descriptor, lease.signal))
       }
-      const prepared = unwrapOrThrow(
-        this.binding.preflight({
-          request,
-          operation: validated.operation,
-          referenceByteLengths: descriptors.map((descriptor) => descriptor.byteLength),
-        })
-      )
       const result = await this.binding.execute({
         prompt: request.prompt,
         operation: validated.operation,
@@ -249,9 +175,7 @@ export class MCPServerImpl {
         signal: lease.signal,
       })
       lease.signal.throwIfAborted()
-      const target = Object.values(output.targets).find(
-        (candidate) => candidate?.mimeType === result.mimeType
-      )
+      const target = output.targets[result.mimeType]
       if (!target) {
         throw new PublicImageError(
           'UPSTREAM_RESPONSE',
@@ -261,26 +185,19 @@ export class MCPServerImpl {
       }
       const processingTime = (): number =>
         Math.min(IMAGE_REQUEST_TIMEOUT_MS, Math.round(performance.now() - start))
-      await publishImage(output, result.data, target.filePath, {
+      return await publishImage(output, result.data, target.filePath, {
         signal: lease.signal,
-        maxImageBytes: this.binding.capabilities.limits?.maxImageBytes ?? 32 * 1024 * 1024,
+        maxImageBytes: limits?.maxImageBytes ?? MAX_OUTPUT_IMAGE_BYTES,
+        ...(request.transparentBackground && { transparentBackground: true }),
         provider: this.binding.config.provider,
         model: this.binding.config.model,
         processingTime,
       })
-      return buildPublishedImageResponse({
-        fileUri: target.fileUri,
-        fileName: target.fileName,
-        mimeType: result.mimeType,
-        provider: this.binding.config.provider,
-        model: this.binding.config.model,
-        processingTime: processingTime(),
-      })
+    } catch (error) {
+      reservation.signal.throwIfAborted()
+      throw error
     } finally {
-      lease?.release()
-      if (!lease) {
-        reservation.release()
-      }
+      reservation.release()
     }
   }
 

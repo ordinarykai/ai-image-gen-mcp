@@ -68,9 +68,7 @@ describe('OpenAI generation adapter HTTP contract', () => {
   ): Promise<NormalizedImage> {
     const binding = await bind(env)
     const operation = 'generate'
-    const nativeParams = unwrapOrThrow(
-      binding.preflight({ request, operation, referenceByteLengths: [] })
-    )
+    const nativeParams = unwrapOrThrow(binding.preflight({ request, operation, references: [] }))
     return binding.execute({
       prompt: request.prompt,
       operation,
@@ -113,6 +111,7 @@ describe('OpenAI generation adapter HTTP contract', () => {
   })
 
   it('sends transparent output and the selected aspect ratio with Sunburst', async () => {
+    response = { data: [{ b64_json: imageFixture('png-alpha').toString('base64') }] }
     await generate(
       { prompt: 'icon', aspectRatio: '16:9', transparentBackground: true },
       { IMAGE_MODEL: 'gpt-image-2.6-sunburst', IMAGE_MODEL_PROFILE: undefined }
@@ -225,7 +224,10 @@ describe('OpenAI editing adapter HTTP contract', () => {
       binding.preflight({
         request,
         operation: 'edit',
-        referenceByteLengths: [first.length, second.length],
+        references: [
+          { byteLength: first.length, mimeType: 'image/png' },
+          { byteLength: second.length, mimeType: 'image/jpeg' },
+        ],
       })
     )
     await binding.execute({
@@ -261,7 +263,7 @@ describe('OpenAI editing adapter HTTP contract', () => {
       binding.preflight({
         request: { prompt: 'Edit', inputImagePaths: ['/a.png'] },
         operation: 'edit',
-        referenceByteLengths: [png.length],
+        references: [{ byteLength: png.length, mimeType: 'image/png' }],
       })
     )
     await expect(

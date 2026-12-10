@@ -1,8 +1,9 @@
-import type { NormalizedImage } from '../types/image.js'
+import type { ImageMimeType, NormalizedImage } from '../types/image.js'
 import { MAX_OUTPUT_IMAGE_BYTES, MAX_RESPONSE_BYTES } from '../types/image.js'
 import type { ImageOutputFormat } from '../types/mcp.js'
-import { detectCompleteImageMimeType, getMimeTypeForOutputFormat } from '../utils/mimeUtils.js'
+import { getMimeTypeForOutputFormat, inspectImage } from '../utils/mimeUtils.js'
 import { classifyImageStatus, UpstreamImageError } from './errorClassification.js'
+import type { ResolvedImageJob } from './imageClient.js'
 
 const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
 
@@ -17,6 +18,8 @@ interface ImageFormatCheck {
   readonly maxImageBytes?: number
   readonly declaredMimeType?: string
   readonly outputFormat?: ImageOutputFormat
+  readonly responseMimeTypes?: readonly ImageMimeType[]
+  readonly transparentBackground?: boolean
 }
 
 function invalidResponse(message: string): UpstreamImageError {
@@ -28,15 +31,22 @@ export function normalizeImage(data: Buffer, options: ImageFormatCheck = {}): No
   if (data.length > byteLimit(MAX_OUTPUT_IMAGE_BYTES, options.maxImageBytes)) {
     throw invalidResponse('The image exceeds the decoded size limit.')
   }
-  const mimeType = detectCompleteImageMimeType(data)
-  if (!mimeType) {
-    throw invalidResponse('The image has an unsupported or incomplete container.')
+  const image = inspectImage(data, true)
+  if (!image) {
+    throw invalidResponse('The image has an unsupported container or invalid PNG image data.')
   }
+  const { mimeType } = image
   if (options.declaredMimeType !== undefined && options.declaredMimeType !== mimeType) {
     throw invalidResponse('The image does not match its declared MIME type.')
   }
   if (options.outputFormat && getMimeTypeForOutputFormat(options.outputFormat) !== mimeType) {
     throw invalidResponse('The image does not match the requested format.')
+  }
+  if (options.responseMimeTypes && !options.responseMimeTypes.includes(mimeType)) {
+    throw invalidResponse('The model returned an unsupported image format.')
+  }
+  if (options.transparentBackground && !image.hasAlpha) {
+    throw invalidResponse('The provider did not return a PNG with transparency.')
   }
   return { data, mimeType }
 }
@@ -73,6 +83,24 @@ export function normalizeBase64Image(
     throw invalidResponse('The upstream image is not valid Base64.')
   }
   return normalizeImage(data, options)
+}
+
+export function normalizeJobImage(
+  job: ResolvedImageJob,
+  encoded: string,
+  options: Omit<ImageFormatCheck, 'responseMimeTypes' | 'maxImageBytes'> = {}
+): NormalizedImage {
+  const operation = job.capabilities[job.operation]
+  if (!operation) {
+    throw invalidResponse('No image response contract exists for this operation.')
+  }
+  const maxImageBytes = job.capabilities.limits?.maxImageBytes
+  return normalizeBase64Image(encoded, {
+    ...(job.outputFormat && { outputFormat: job.outputFormat }),
+    ...options,
+    responseMimeTypes: operation.responseMimeTypes,
+    ...(maxImageBytes !== undefined && { maxImageBytes }),
+  })
 }
 
 function expectedLength(response: Response, limit: number): number | undefined {

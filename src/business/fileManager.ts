@@ -1,25 +1,30 @@
 import { randomBytes, randomUUID } from 'node:crypto'
-import { constants as fsConstants, lstatSync } from 'node:fs'
-import * as fs from 'node:fs/promises'
+import { type BigIntStats, constants as fsConstants, lstatSync } from 'node:fs'
+import fs from 'node:fs/promises'
 import * as path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { normalizeImage } from '../api/imageTransport.js'
 import type {
   ImageMimeType,
   OutputPlan,
   OutputTarget,
   ReferenceDescriptor,
 } from '../types/image.js'
-import { MAX_IMAGE_SIZE, MAX_OUTPUT_IMAGE_BYTES } from '../types/image.js'
-import type { ImageOutputFormat } from '../types/mcp.js'
-import type { Result } from '../types/result.js'
-import { Err, Ok } from '../types/result.js'
-import { FileOperationError, InputValidationError, SecurityError } from '../utils/errors.js'
+import { MAX_IMAGE_SIZE } from '../types/image.js'
+import type { ImageOutputFormat, McpToolResponse } from '../types/mcp.js'
 import {
-  DEFAULT_MIME_TYPE,
-  detectCompleteImageMimeType,
+  FileOperationError,
+  InputValidationError,
+  PublicImageError,
+  ReferenceInputError,
+  SecurityError,
+} from '../utils/errors.js'
+import {
   getExtensionFromMimeType,
+  getMimeTypeForOutputFormat,
   getMimeTypeFromExtension,
-  pngHasAlphaChannel,
+  IMAGE_MIME_TYPES,
+  inspectImage,
   reconcileFileNameExtension,
   SUPPORTED_EXTENSIONS,
 } from '../utils/mimeUtils.js'
@@ -30,48 +35,27 @@ const FILE_NAME_PREFIX = 'image' as const
 const RANDOM_BYTES_LENGTH = 4 as const
 const INPUT_IMAGE_READ_SIZE = 64 * 1024
 
-const ERROR_MESSAGES = {
-  SAVE_FAILED: 'Failed to save image file',
-  DIRECTORY_CREATION_FAILED: 'Failed to create directory',
-} as const
-
-const OUTPUT_FORMATS = [
-  ['image/png', 'png', '.png'],
-  ['image/jpeg', 'jpeg', '.jpg'],
-  ['image/webp', 'webp', '.webp'],
-] as const satisfies readonly (readonly [ImageMimeType, ImageOutputFormat | 'webp', string])[]
-
-function outputFormatForExtension(extension: string): ImageOutputFormat | 'webp' | undefined {
-  const match = OUTPUT_FORMATS.find(([, , targetExtension]) => targetExtension === extension)
-  return extension === '.jpeg' ? 'jpeg' : match?.[1]
-}
-
 function assertOutputTargetWritable(filePath: string): void {
-  const existing = lstatSync(filePath, { throwIfNoEntry: false })
+  let existing: ReturnType<typeof lstatSync> | undefined
+  try {
+    existing = lstatSync(filePath, { throwIfNoEntry: false })
+  } catch (cause) {
+    throw outputWriteError(cause)
+  }
   if (existing && (!existing.isFile() || existing.isSymbolicLink())) {
-    throw new FileOperationError(
-      'Failed to prepare image target: Output path must be a regular file'
-    )
+    throw outputWriteError()
   }
 }
 
-function validatePublishedImage(
-  imageData: Buffer,
-  target: OutputTarget,
-  maxImageBytes: number
-): ImageMimeType {
-  const mimeType = detectCompleteImageMimeType(imageData)
-  if (
-    mimeType === undefined ||
-    mimeType !== target.mimeType ||
-    imageData.length > Math.min(MAX_OUTPUT_IMAGE_BYTES, maxImageBytes)
-  ) {
-    throw new InputValidationError(
-      'The final image failed output validation',
-      'Retry the request and check the image provider response format and size.'
-    )
-  }
-  return mimeType
+function outputWriteError(cause?: unknown): PublicImageError {
+  const error = new PublicImageError(
+    'FILE_WRITE_FAILED',
+    'The image could not be saved.',
+    'Check the output directory, file type, and write permissions.',
+    { stage: 'write' }
+  )
+  error.cause = cause
+  return error
 }
 
 const INPUT_IMAGE_OPEN_FLAGS =
@@ -79,15 +63,11 @@ const INPUT_IMAGE_OPEN_FLAGS =
   (typeof fsConstants.O_NONBLOCK === 'number' ? fsConstants.O_NONBLOCK : 0) |
   (typeof fsConstants.O_NOFOLLOW === 'number' ? fsConstants.O_NOFOLLOW : 0)
 
-export interface InputImage {
-  data: Buffer
-  mimeType: string
-}
-
 export interface CreateOutputPlanOptions {
   readonly outputDir: string
   readonly fileName?: string
   readonly outputFormat?: ImageOutputFormat
+  readonly responseMimeTypes?: readonly ImageMimeType[]
   readonly provider: string
   readonly model: string
 }
@@ -95,6 +75,7 @@ export interface CreateOutputPlanOptions {
 export interface PublishImageOptions {
   readonly signal: AbortSignal
   readonly maxImageBytes: number
+  readonly transparentBackground?: boolean
   readonly provider: string
   readonly model: string
   readonly processingTime: number | (() => number)
@@ -107,24 +88,25 @@ export function createOutputPlan(options: CreateOutputPlanOptions): OutputPlan {
   const preferred = options.fileName
     ? security.sanitizeFilename(path.basename(options.fileName))
     : generateFileName()
-  const requested = options.fileName ? path.extname(preferred).toLowerCase() : ''
-  const extensionFormat = outputFormatForExtension(requested)
-  if (options.outputFormat && extensionFormat && options.outputFormat !== extensionFormat) {
+  const fileMime = getMimeTypeFromExtension(path.extname(preferred))
+  const selectedMime = options.outputFormat && getMimeTypeForOutputFormat(options.outputFormat)
+  if (options.fileName && fileMime && selectedMime && fileMime !== selectedMime) {
     throw new InputValidationError(
       'outputFormat and fileName extension must match',
       'Use the same image format in outputFormat and the fileName extension.'
     )
   }
-  const selectedFormat = options.outputFormat ?? extensionFormat
   const targets: Partial<Record<ImageMimeType, OutputTarget>> = {}
-  for (const [mimeType, format] of OUTPUT_FORMATS) {
-    if (options.outputFormat && format !== selectedFormat) {
+  for (const mimeType of IMAGE_MIME_TYPES) {
+    if (
+      (selectedMime && mimeType !== selectedMime) ||
+      (options.responseMimeTypes && !options.responseMimeTypes.includes(mimeType))
+    ) {
       continue
     }
-    const candidateName =
-      extensionFormat && selectedFormat === extensionFormat
-        ? reconcileFileNameExtension(preferred, mimeType)
-        : reconcileFileNameExtension(preferred.replace(/\.[^.]*$/u, ''), mimeType)
+    const candidateName = fileMime
+      ? reconcileFileNameExtension(preferred, mimeType)
+      : reconcileFileNameExtension(preferred.replace(/\.[^.]*$/u, ''), mimeType)
     const extension = path.extname(candidateName)
     const fileName = candidateName.slice(0, -extension.length) + extension.toLowerCase()
     const filePath = path.join(outputDir, fileName)
@@ -144,6 +126,13 @@ export function createOutputPlan(options: CreateOutputPlanOptions): OutputPlan {
     })
     targets[mimeType] = target
   }
+  if (Object.keys(targets).length === 0) {
+    throw new PublicImageError(
+      'UNSUPPORTED_OPTION',
+      'The selected model cannot produce the requested format.',
+      'Select a supported output format.'
+    )
+  }
   return { directory: outputDir, targets }
 }
 
@@ -153,7 +142,7 @@ export async function publishImage(
   imageData: Buffer,
   outputPath: string,
   options: PublishImageOptions
-): Promise<OutputTarget> {
+): Promise<McpToolResponse> {
   options.signal.throwIfAborted()
   const resolvedPath = path.resolve(outputPath)
   const target = Object.values(plan.targets).find(
@@ -162,11 +151,15 @@ export async function publishImage(
   if (!target || path.dirname(resolvedPath) !== plan.directory) {
     throw new SecurityError('Image output path does not match the preflight output plan')
   }
-  const mimeType = validatePublishedImage(imageData, target, options.maxImageBytes)
-  await fs.mkdir(plan.directory, { recursive: true })
+  const { mimeType } = normalizeImage(imageData, {
+    declaredMimeType: target.mimeType,
+    maxImageBytes: options.maxImageBytes,
+    ...(options.transparentBackground && { transparentBackground: true }),
+  })
   const temporaryPath = path.join(plan.directory, `.image-${randomUUID()}.tmp`)
   let staged = false
   try {
+    await fs.mkdir(plan.directory, { recursive: true })
     options.signal.throwIfAborted()
     const existing = await fs.lstat(resolvedPath).catch((error: unknown) => {
       if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
@@ -200,7 +193,7 @@ export async function publishImage(
     if (latest && !latest.isFile()) {
       throw new FileOperationError('Failed to save image file: Output path must be a regular file')
     }
-    buildPublishedImageResponse({
+    const response = buildPublishedImageResponse({
       fileUri: target.fileUri,
       fileName: target.fileName,
       mimeType,
@@ -213,84 +206,19 @@ export async function publishImage(
     })
     options.signal.throwIfAborted()
     await fs.rename(temporaryPath, resolvedPath)
-    return target
+    return response
   } catch (error) {
     if (staged) {
-      await fs.rm(temporaryPath, { force: true })
+      await fs.rm(temporaryPath, { force: true }).catch((cause: unknown) => {
+        options.signal.throwIfAborted()
+        throw outputWriteError(cause)
+      })
     }
-    throw error
-  }
-}
-
-function createInputImageSizeError(actualSize: number): InputValidationError {
-  const sizeInMB = (actualSize / (1024 * 1024)).toFixed(1)
-  const limitInMB = (MAX_IMAGE_SIZE / (1024 * 1024)).toFixed(1)
-  return new InputValidationError(
-    `Image size exceeds ${limitInMB}MB limit. Current size: ${sizeInMB}MB`,
-    `Please compress your image or reduce its resolution to stay below ${limitInMB}MB`
-  )
-}
-
-export async function readInputImage(inputPath: string): Promise<InputImage> {
-  if (inputPath.includes('\0')) {
-    throw new SecurityError('Null byte detected in file path')
-  }
-  if (inputPath.includes('..')) {
-    throw new SecurityError('Path traversal attempt detected')
-  }
-
-  let realPath: string
-  try {
-    realPath = await fs.realpath(path.resolve(inputPath))
-  } catch (error) {
-    throw new SecurityError('File path cannot be resolved', { cause: error })
-  }
-
-  const extension = path.extname(realPath).toLowerCase()
-  if (!SUPPORTED_EXTENSIONS.includes(extension)) {
-    throw new SecurityError(`Unsupported file extension: ${extension}`)
-  }
-
-  const fileHandle = await fs.open(realPath, INPUT_IMAGE_OPEN_FLAGS)
-  try {
-    const stats = await fileHandle.stat()
-    if (!stats.isFile()) {
-      throw new InputValidationError(
-        'Input image must be a regular file',
-        'Please provide a path to a regular PNG, JPEG, or WebP image file'
-      )
+    options.signal.throwIfAborted()
+    if (error instanceof PublicImageError) {
+      throw error
     }
-    if (stats.size > MAX_IMAGE_SIZE) {
-      throw createInputImageSizeError(stats.size)
-    }
-
-    // The extra byte detects growth beyond the size reported by stat or the limit.
-    let boundedBuffer = Buffer.alloc(stats.size + 1)
-    let observedBytes = 0
-    for (;;) {
-      const readLength = Math.min(INPUT_IMAGE_READ_SIZE, boundedBuffer.length - observedBytes)
-      const { bytesRead } = await fileHandle.read(boundedBuffer, observedBytes, readLength, null)
-      if (bytesRead === 0) {
-        break
-      }
-
-      observedBytes += bytesRead
-      if (observedBytes > MAX_IMAGE_SIZE) {
-        throw createInputImageSizeError(observedBytes)
-      }
-      if (observedBytes === boundedBuffer.length) {
-        const grownBuffer = Buffer.alloc(Math.min(boundedBuffer.length * 2, MAX_IMAGE_SIZE + 1))
-        boundedBuffer.copy(grownBuffer)
-        boundedBuffer = grownBuffer
-      }
-    }
-
-    return {
-      data: boundedBuffer.subarray(0, observedBytes),
-      mimeType: getMimeTypeFromExtension(extension),
-    }
-  } finally {
-    await fileHandle.close()
+    throw outputWriteError(error)
   }
 }
 
@@ -303,8 +231,25 @@ function validateReferencePath(inputPath: string): void {
   }
 }
 
-function fileIdentity(stats: { dev: number | bigint; ino: number | bigint; size: number }): string {
-  return `${stats.dev}:${stats.ino}:${stats.size}`
+function fileIdentity(stats: BigIntStats): string {
+  return `${stats.dev}:${stats.ino}:${stats.size}:${stats.mtimeNs}:${stats.ctimeNs}`
+}
+
+function referenceChanged(inputIndex: number, cause?: unknown): ReferenceInputError {
+  return new ReferenceInputError(
+    inputIndex,
+    'the file changed during the request.',
+    'Keep reference files unchanged while a request is in progress.',
+    { cause }
+  )
+}
+
+async function openReference(filePath: string, inputIndex: number): Promise<fs.FileHandle> {
+  try {
+    return await fs.open(filePath, INPUT_IMAGE_OPEN_FLAGS)
+  } catch (cause) {
+    throw referenceChanged(inputIndex, cause)
+  }
 }
 
 /**
@@ -314,42 +259,58 @@ function fileIdentity(stats: { dev: number | bigint; ino: number | bigint; size:
 export async function preflightReference(
   inputPath: string,
   inputIndex: number,
-  allowedMimeTypes: readonly ImageMimeType[]
+  allowedMimeTypes: readonly ImageMimeType[],
+  signal?: AbortSignal
 ): Promise<ReferenceDescriptor> {
+  signal?.throwIfAborted()
   validateReferencePath(inputPath)
   let realPath: string
   try {
     realPath = await fs.realpath(path.resolve(inputPath))
   } catch (error) {
+    signal?.throwIfAborted()
     throw new SecurityError('File path cannot be resolved', { cause: error })
   }
+  signal?.throwIfAborted()
   const extension = path.extname(realPath).toLowerCase()
   const expected = getMimeTypeFromExtension(extension)
   const expectedMime = allowedMimeTypes.find((mime) => mime === expected)
   if (expectedMime === undefined) {
-    throw new InputValidationError(
-      `Reference ${inputIndex}: unsupported format ${extension}.`,
-      `Use ${allowedMimeTypes.join(', ')}.`
+    const extensions = SUPPORTED_EXTENSIONS.filter((suffix) =>
+      allowedMimeTypes.some((mimeType) => mimeType === getMimeTypeFromExtension(suffix))
+    )
+    throw new ReferenceInputError(
+      inputIndex,
+      'unsupported format for this operation.',
+      `Use a reference image with one of these extensions: ${extensions.join(', ')}.`
     )
   }
-  const handle = await fs.open(realPath, INPUT_IMAGE_OPEN_FLAGS)
+  const handle = await openReference(realPath, inputIndex)
   try {
-    const stats = await handle.stat()
+    signal?.throwIfAborted()
+    const stats = await handle.stat({ bigint: true })
+    signal?.throwIfAborted()
     if (!stats.isFile()) {
-      throw new InputValidationError(
-        `Reference ${inputIndex}: input image must be a regular file.`,
+      throw new ReferenceInputError(
+        inputIndex,
+        'the input image must be a regular file.',
         'Provide a regular PNG, JPEG, or WebP image.'
       )
     }
     if (stats.size > MAX_IMAGE_SIZE) {
-      throw createInputImageSizeError(stats.size)
+      throw new PublicImageError(
+        'INPUT_LIMIT',
+        'A reference image exceeds the size limit.',
+        'Use a smaller reference image.',
+        { inputIndex }
+      )
     }
     return {
       inputIndex,
       absolutePath: realPath,
-      allowedMimeTypes,
+      mimeType: expectedMime,
       identity: fileIdentity(stats),
-      byteLength: stats.size,
+      byteLength: Number(stats.size),
     }
   } finally {
     await handle.close()
@@ -361,117 +322,55 @@ export async function preflightReference(
  * actual MIME and EOF before returning the bounded image bytes.
  */
 export async function readAdmittedReference(
-  descriptor: ReferenceDescriptor
+  descriptor: ReferenceDescriptor,
+  signal?: AbortSignal
 ): Promise<import('../types/image.js').LoadedImageReference> {
-  const handle = await fs.open(descriptor.absolutePath, INPUT_IMAGE_OPEN_FLAGS)
+  signal?.throwIfAborted()
+  const handle = await openReference(descriptor.absolutePath, descriptor.inputIndex)
   try {
-    const stats = await handle.stat()
+    signal?.throwIfAborted()
+    const stats = await handle.stat({ bigint: true })
+    signal?.throwIfAborted()
     if (!stats.isFile() || fileIdentity(stats) !== descriptor.identity) {
-      throw new InputValidationError(
-        `Reference ${descriptor.inputIndex}: the file changed during the request.`,
-        'Keep reference files unchanged while a request is in progress.'
-      )
+      throw referenceChanged(descriptor.inputIndex)
     }
-    const boundedBuffer = Buffer.alloc(stats.size + 1)
+    const data = Buffer.alloc(descriptor.byteLength)
     let observedBytes = 0
-    for (;;) {
-      const readLength = Math.min(INPUT_IMAGE_READ_SIZE, boundedBuffer.length - observedBytes)
-      const { bytesRead } = await handle.read(boundedBuffer, observedBytes, readLength, null)
-      if (bytesRead === 0) {
-        break
+    while (observedBytes < data.length) {
+      const readLength = Math.min(INPUT_IMAGE_READ_SIZE, data.length - observedBytes)
+      const { bytesRead } = await handle.read(data, observedBytes, readLength, null)
+      signal?.throwIfAborted()
+      if (!bytesRead) {
+        throw referenceChanged(descriptor.inputIndex)
       }
       observedBytes += bytesRead
-      if (observedBytes > MAX_IMAGE_SIZE) {
-        throw createInputImageSizeError(observedBytes)
-      }
-      if (observedBytes === boundedBuffer.length) {
-        throw new InputValidationError(
-          `Reference ${descriptor.inputIndex}: the file grew during the request.`,
-          'Keep reference files unchanged while a request is in progress.'
-        )
-      }
     }
-    const data = boundedBuffer.subarray(0, observedBytes)
-    const mimeType = detectCompleteImageMimeType(data)
-    if (!mimeType || !descriptor.allowedMimeTypes.includes(mimeType)) {
-      throw new InputValidationError(
-        `Reference ${descriptor.inputIndex}: invalid or mismatched image format.`,
-        'Provide a complete image with a matching extension.'
+    const eof = await handle.read(Buffer.alloc(1), 0, 1, null)
+    signal?.throwIfAborted()
+    const finalStats = await handle.stat({ bigint: true })
+    signal?.throwIfAborted()
+    if (eof.bytesRead !== 0 || fileIdentity(finalStats) !== descriptor.identity) {
+      throw referenceChanged(descriptor.inputIndex)
+    }
+    const image = inspectImage(data)
+    if (image?.mimeType !== descriptor.mimeType) {
+      throw new ReferenceInputError(
+        descriptor.inputIndex,
+        image
+          ? 'the image does not match its file extension.'
+          : 'the image is invalid or incomplete.',
+        'Use a file whose extension matches the image, or re-export a complete image.'
       )
     }
-    return {
-      data,
-      mimeType,
-      ...(mimeType === 'image/png' && { hasAlpha: pngHasAlphaChannel(data) }),
-    }
+    return { data, ...image }
   } finally {
     await handle.close()
   }
 }
 
-async function ensureDirectoryExists(dirPath: string): Promise<Result<void, FileOperationError>> {
-  try {
-    await fs.mkdir(dirPath, { recursive: true })
-    return Ok(undefined)
-  } catch (error) {
-    return Err(
-      new FileOperationError(
-        `${ERROR_MESSAGES.DIRECTORY_CREATION_FAILED}: ${error instanceof Error ? error.message : 'Unknown error'}`
-      )
-    )
-  }
-}
-
-export function generateFileName(mimeType?: string): string {
+export function generateFileName(mimeType: ImageMimeType = 'image/png'): string {
   const timestamp = Date.now()
   const random = randomBytes(RANDOM_BYTES_LENGTH).toString('hex')
-  const extension = getExtensionFromMimeType(mimeType ?? DEFAULT_MIME_TYPE)
+  const extension = getExtensionFromMimeType(mimeType)
   return `${FILE_NAME_PREFIX}-${timestamp}-${random}${extension}`
-}
-
-export async function saveImage(
-  imageData: Buffer,
-  outputPath: string
-): Promise<Result<string, FileOperationError>> {
-  try {
-    const directory = path.dirname(outputPath)
-    const dirResult = await ensureDirectoryExists(directory)
-    if (!dirResult.success) {
-      return Err(dirResult.error)
-    }
-
-    const existing = await fs.lstat(outputPath).catch((error: unknown) => {
-      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-        return undefined
-      }
-      throw error
-    })
-    if (existing?.isSymbolicLink()) {
-      return Err(
-        new FileOperationError(`${ERROR_MESSAGES.SAVE_FAILED}: Output path is a symbolic link`)
-      )
-    }
-
-    // Rename the directory entry so a newly introduced symlink cannot redirect the write.
-    const temporaryPath = path.join(directory, `.image-${randomUUID()}.tmp`)
-    const fileHandle = await fs.open(temporaryPath, 'wx')
-    try {
-      try {
-        await fileHandle.writeFile(imageData)
-      } finally {
-        await fileHandle.close()
-      }
-      await fs.rename(temporaryPath, outputPath)
-    } catch (error) {
-      await fs.rm(temporaryPath, { force: true })
-      throw error
-    }
-    return Ok(outputPath)
-  } catch (error) {
-    return Err(
-      new FileOperationError(
-        `${ERROR_MESSAGES.SAVE_FAILED}: ${error instanceof Error ? error.message : 'Unknown error'}`
-      )
-    )
-  }
 }

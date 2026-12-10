@@ -10,8 +10,8 @@ import {
   UpstreamImageError,
 } from '../errorClassification.js'
 import type { ImageJobPreflight, ImageProvider, ModelCapabilities } from '../imageClient.js'
+import { OPENAI_NATIVE_QUALITY } from './quality.js'
 
-const OPENAI_NATIVE_QUALITY = ['auto', 'low', 'medium', 'high', 'xhigh', 'max'] as const
 const OPENAI_DIMENSIONS = {
   alignment: 16,
   maxEdge: 3840,
@@ -113,7 +113,7 @@ export const openAIImageProvider: ImageProvider = {
     }
     if (
       validated.data.operation !== input.operation ||
-      (validated.data.request.inputImagePaths?.length ?? 0) !== input.referenceByteLengths.length
+      (validated.data.request.inputImagePaths?.length ?? 0) !== input.references.length
     ) {
       return Err(
         new PublicImageError(

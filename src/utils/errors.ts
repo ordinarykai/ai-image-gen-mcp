@@ -1,14 +1,3 @@
-import { GEMINI_IMAGE_MODEL } from '../types/mcp.js'
-import { SUPPORTED_EXTENSIONS } from './mimeUtils.js'
-
-/**
- * Base class for all application errors with structured error support.
- *
- * Caller-visible error fields (code, message, suggestion) are available
- * directly on the instance. Raw upstream details and prompt content live
- * in `context` and must be projected through a sanitizer (see
- * `responseBuilder.buildPublicDetails`) before being placed on the wire.
- */
 /** Narrow an unknown thrown value to an Error without asserting over it. */
 export function toError(value: unknown): Error {
   return value instanceof Error ? value : new Error(String(value))
@@ -39,7 +28,7 @@ export class PublicImageError extends Error {
   }
 }
 
-export abstract class BaseError extends Error {
+abstract class BaseError extends Error {
   abstract readonly code: string
   abstract readonly suggestion: string
   readonly timestamp: string
@@ -58,9 +47,22 @@ export class InputValidationError extends BaseError {
 
   constructor(
     message: string,
-    public readonly suggestion: string
+    public readonly suggestion: string,
+    options?: ErrorOptions
   ) {
-    super(message)
+    super(message, undefined, options)
+  }
+}
+
+/** A reference diagnosis whose message and suggestion are safe to show to the caller. */
+export class ReferenceInputError extends InputValidationError {
+  constructor(
+    readonly inputIndex: number,
+    message: string,
+    suggestion: string,
+    options?: ErrorOptions
+  ) {
+    super(`Reference ${inputIndex}: ${message}`, suggestion, options)
   }
 }
 
@@ -102,134 +104,6 @@ export class FileOperationError extends BaseError {
   }
 }
 
-export class GeminiAPIError extends BaseError {
-  readonly code = 'GEMINI_API_ERROR'
-  /** Set via `Object.defineProperty` in the constructor; declared for the type only. */
-  declare readonly statusCode: number | undefined
-  private customSuggestion?: string
-
-  constructor(
-    message: string,
-    suggestionOrContext?: string | Record<string, unknown>,
-    statusCodeOrContext?: number | Record<string, unknown>
-  ) {
-    let context: Record<string, unknown> | undefined
-    let statusCode: number | undefined
-
-    if (typeof suggestionOrContext === 'string') {
-      statusCode = typeof statusCodeOrContext === 'number' ? statusCodeOrContext : undefined
-    } else {
-      context = suggestionOrContext
-      statusCode = typeof statusCodeOrContext === 'number' ? statusCodeOrContext : undefined
-    }
-
-    super(message, context)
-
-    if (typeof suggestionOrContext === 'string') {
-      this.customSuggestion = suggestionOrContext
-    }
-
-    Object.defineProperty(this, 'statusCode', { value: statusCode, writable: false })
-  }
-
-  get suggestion(): string {
-    if (this.customSuggestion) {
-      return this.customSuggestion
-    }
-
-    if (
-      this.context &&
-      'suggestion' in this.context &&
-      typeof this.context['suggestion'] === 'string'
-    ) {
-      return this.context['suggestion']
-    }
-
-    const message = this.message.toLowerCase()
-
-    if (message.includes('authentication') || message.includes('unauthorized')) {
-      return 'Check IMAGE_API_KEY environment variable and ensure it has proper permissions'
-    }
-    if (message.includes('rate limit') || message.includes('quota') || message.includes('429')) {
-      return 'Wait before retrying or upgrade API quota limits'
-    }
-    if (message.includes('model') || message.includes('access') || message.includes('permission')) {
-      return `Ensure you have access to the Gemini image generation model (${GEMINI_IMAGE_MODEL})`
-    }
-    if (message.includes('timeout') || message.includes('503') || message.includes('502')) {
-      return 'The service is temporarily unavailable. Please retry after a few moments'
-    }
-    if (message.includes('payload') || message.includes('request') || message.includes('400')) {
-      return 'Check request format and parameters according to API specification'
-    }
-
-    return 'Check API configuration and retry the request'
-  }
-}
-
-export class ImageAPIError extends BaseError {
-  readonly code = 'IMAGE_API_ERROR'
-  /** Set via `Object.defineProperty` in the constructor; declared for the type only. */
-  declare readonly statusCode: number | undefined
-  private customSuggestion: string | undefined
-
-  constructor(
-    message: string,
-    suggestionOrContext?: string | Record<string, unknown>,
-    statusCodeOrContext?: number | Record<string, unknown>
-  ) {
-    let context: Record<string, unknown> | undefined
-    let statusCode: number | undefined
-    let customSuggestion: string | undefined
-
-    if (typeof suggestionOrContext === 'string') {
-      statusCode = typeof statusCodeOrContext === 'number' ? statusCodeOrContext : undefined
-      customSuggestion = suggestionOrContext
-    } else {
-      context = suggestionOrContext
-      statusCode = typeof statusCodeOrContext === 'number' ? statusCodeOrContext : undefined
-    }
-
-    super(message, context)
-    this.customSuggestion = customSuggestion
-    Object.defineProperty(this, 'statusCode', { value: statusCode, writable: false })
-  }
-
-  get suggestion(): string {
-    if (this.customSuggestion) {
-      return this.customSuggestion
-    }
-
-    if (
-      this.context &&
-      'suggestion' in this.context &&
-      typeof this.context['suggestion'] === 'string'
-    ) {
-      return this.context['suggestion']
-    }
-
-    const message = this.message.toLowerCase()
-
-    if (message.includes('authentication') || message.includes('unauthorized')) {
-      return 'Check provider API key environment variables and ensure they have proper permissions'
-    }
-    if (message.includes('rate limit') || message.includes('quota') || message.includes('429')) {
-      return 'Wait before retrying or upgrade API quota limits'
-    }
-    if (message.includes('model') || message.includes('access') || message.includes('permission')) {
-      return 'Ensure the selected image model is available to your account'
-    }
-    if (message.includes('timeout') || message.includes('503') || message.includes('502')) {
-      return 'The image provider is temporarily unavailable. Please retry after a few moments'
-    }
-    if (message.includes('payload') || message.includes('request') || message.includes('400')) {
-      return 'Check request format and parameters according to the provider API specification'
-    }
-
-    return 'Check image provider configuration and retry the request'
-  }
-}
-
 export class ConfigError extends BaseError {
   readonly code = 'CONFIG_ERROR'
 
@@ -241,36 +115,6 @@ export class ConfigError extends BaseError {
   }
 }
 
-export class SecurityError extends BaseError {
-  readonly code = 'SECURITY_ERROR'
-
-  constructor(message: string, options?: ErrorOptions) {
-    super(message, undefined, options)
-  }
-
-  get suggestion(): string {
-    const message = this.message.toLowerCase()
-
-    if (message.includes('null byte')) {
-      return 'Ensure your request meets security requirements'
-    }
-    if (message.includes('path') || message.includes('traversal') || message.includes('..')) {
-      return 'Use valid file paths within allowed directories only'
-    }
-    if (
-      message.includes('extension') ||
-      message.includes('filetype') ||
-      message.includes('format')
-    ) {
-      return `Use supported file extensions: ${SUPPORTED_EXTENSIONS.join(', ')}`
-    }
-    if (message.includes('size') || message.includes('large') || message.includes('limit')) {
-      return 'Ensure file size is within allowed limits (max 10MB)'
-    }
-    if (message.includes('malicious') || message.includes('suspicious')) {
-      return 'The request contains potentially harmful content. Please review and try again'
-    }
-
-    return 'Ensure your request meets security requirements'
-  }
+export class SecurityError extends Error {
+  override readonly name = 'SecurityError'
 }

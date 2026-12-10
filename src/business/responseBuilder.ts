@@ -1,10 +1,7 @@
 import { IMAGE_REQUEST_TIMEOUT_MS } from '../types/image.js'
 import type { McpToolResponse } from '../types/mcp.js'
-import { BaseError, type PublicErrorCode, PublicImageError } from '../utils/errors.js'
-import { sanitizeText } from '../utils/logger.js'
+import { type PublicErrorCode, PublicImageError } from '../utils/errors.js'
 
-const UNKNOWN_ERROR_CODE = 'UNKNOWN_ERROR'
-const DEFAULT_ERROR_SUGGESTION = 'Please try again or contact support if the problem persists'
 const PUBLIC_RESPONSE_LIMIT = 2048
 const MAX_PROCESSING_TIME_MS = IMAGE_REQUEST_TIMEOUT_MS
 const PUBLIC_ERROR_CODES = new Set<PublicErrorCode>([
@@ -164,102 +161,4 @@ export function buildPublishedImageResponse(image: PublishedImage): McpToolRespo
 /** Map classified errors to the single bounded error shape exposed by generate_image. */
 export function buildPublicImageError(error: PublicError): McpToolResponse {
   return normalizePublicResponse(encodePublicResponse(error), RESPONSE_BUDGET_ERROR)
-}
-
-export interface UnknownErrorFallback {
-  code: string
-  suggestion: string
-}
-
-const DEFAULT_UNKNOWN_ERROR_FALLBACK: UnknownErrorFallback = {
-  code: UNKNOWN_ERROR_CODE,
-  suggestion: DEFAULT_ERROR_SUGGESTION,
-}
-
-/**
- * Context keys safe to surface in MCP error responses. Anything not on this
- * list (notably `prompt`, which the caller already supplied, and any future
- * additions) stays out of the wire format.
- */
-const SAFE_CONTEXT_KEYS = ['provider', 'stage', 'statusCode'] as const
-
-/**
- * Project an error's context object into a sanitized subset suitable for
- * inclusion in caller-visible error responses. The upstream API message is
- * passed through the logger's redaction patterns before exposure.
- */
-function buildPublicDetails(error: BaseError): Record<string, unknown> | undefined {
-  const context = error.context ?? {}
-
-  const details: Record<string, unknown> = {}
-
-  for (const key of SAFE_CONTEXT_KEYS) {
-    if (context[key] !== undefined) {
-      details[key] = context[key]
-    }
-  }
-
-  const statusCode =
-    context['statusCode'] ?? Reflect.get(error, 'statusCode') ?? context['upstreamStatus']
-  if (typeof statusCode === 'number') {
-    details['statusCode'] = statusCode
-  }
-
-  if (typeof context['upstreamMessage'] === 'string') {
-    details['upstreamMessage'] = sanitizeText(context['upstreamMessage'])
-  }
-
-  return Object.keys(details).length > 0 ? details : undefined
-}
-
-function convertErrorToStructured(
-  error: Error,
-  unknownFallback: UnknownErrorFallback
-): {
-  code: string
-  message: string
-  suggestion: string
-  timestamp: string
-  details?: Record<string, unknown>
-} {
-  const baseError = {
-    timestamp: new Date().toISOString(),
-  }
-
-  if (error instanceof BaseError) {
-    const details = buildPublicDetails(error)
-    return {
-      ...baseError,
-      code: error.code,
-      message: sanitizeText(error.message),
-      suggestion: error.suggestion,
-      ...(details && { details }),
-    }
-  }
-
-  return {
-    ...baseError,
-    code: unknownFallback.code,
-    message: sanitizeText(error.message || 'An unknown error occurred'),
-    suggestion: unknownFallback.suggestion,
-  }
-}
-
-export function buildErrorResponse(
-  error: Error,
-  unknownFallback: UnknownErrorFallback = DEFAULT_UNKNOWN_ERROR_FALLBACK
-): McpToolResponse {
-  const structuredError = {
-    error: convertErrorToStructured(error, unknownFallback),
-  }
-
-  return {
-    content: [
-      {
-        type: 'text',
-        text: JSON.stringify(structuredError),
-      },
-    ],
-    isError: true,
-  }
 }

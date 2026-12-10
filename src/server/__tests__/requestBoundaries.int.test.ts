@@ -1,10 +1,12 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import fs, { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { classifyImageStatus } from '../../api/errorClassification.js'
 import type { ImageProvider, ModelCapabilities, ResolvedImageJob } from '../../api/imageClient.js'
 import { imageFixture, truncatedImageFixture } from '../../tests/helpers/imageFixtures.js'
 import { expectDefined, parseToolPayload, readPath } from '../../tests/helpers/inspect.js'
+import type { ImageMimeType } from '../../types/image.js'
 import { Ok } from '../../types/result.js'
 import { PublicImageError } from '../../utils/errors.js'
 import { createImageProviderRegistry } from '../imageProviderRegistry.js'
@@ -43,13 +45,26 @@ describe('request and output boundaries', () => {
   let outputDir: string
   let execute: ReturnType<typeof vi.fn<Executor>>
   let classify: (error: unknown) => Error
+  let limits: ModelCapabilities['limits']
+  let responseMimeTypes: readonly ImageMimeType[]
   let impl: MCPServerImpl
 
   function buildServer(): void {
     const provider: ImageProvider = {
       id: 'test',
       defaultBaseUrl: 'https://images.example/v1',
-      models: new Map([['test-model', capabilities]]),
+      models: new Map([
+        [
+          'test-model',
+          {
+            ...capabilities,
+            ...(capabilities.generate && {
+              generate: { ...capabilities.generate, responseMimeTypes },
+            }),
+            ...(limits && { limits }),
+          },
+        ],
+      ]),
       nativeVariables: {},
       validateConfig: () => Ok(undefined),
       preflight: () => Ok({}),
@@ -70,6 +85,8 @@ describe('request and output boundaries', () => {
     outputDir = await mkdtemp(resolve(tmpdir(), 'request-boundaries-'))
     await mkdir(resolve(tmpdir()), { recursive: true })
     execute = vi.fn<Executor>(async () => ({ data: PNG, mimeType: 'image/png' }))
+    limits = undefined
+    responseMimeTypes = ['image/png', 'image/jpeg']
     classify = (error: unknown): Error =>
       error instanceof Error ? error : new Error('Image request failed')
     buildServer()
@@ -133,6 +150,81 @@ describe('request and output boundaries', () => {
     expect(await readdir(outputDir)).toEqual(['first.png'])
   })
 
+  it.each([
+    [
+      'private-extension',
+      'unsupported format',
+      'Use a reference image with one of these extensions',
+    ],
+    ['jpg', 'does not match its file extension', 'Use a file whose extension matches the image'],
+  ])(
+    'reports a safe indexed diagnosis for a second .%s reference',
+    async (extension, message, suggestion) => {
+      const first = await writeReference('first.png', PNG)
+      const second = await writeReference(`PRIVATE-REFERENCE.${extension}`, PNG)
+      const result = await impl.callTool('generate_image', {
+        prompt: 'order',
+        inputImagePaths: [first, second],
+      })
+      expect(readPath(parseToolPayload(result), 'error')).toMatchObject({
+        code: 'INVALID_INPUT',
+        message: expect.stringContaining(message),
+        suggestion: expect.stringContaining(suggestion),
+        details: { inputIndex: 2 },
+      })
+      expect(bound(result)).toBeLessThanOrEqual(2048)
+      expect(JSON.stringify(result)).not.toMatch(/PRIVATE-REFERENCE|private-extension/u)
+      expect(execute).not.toHaveBeenCalled()
+    }
+  )
+
+  it('reports a second reference changed after preflight without exposing the I/O cause', async () => {
+    const first = await writeReference('first.png', PNG)
+    const second = await writeReference('PRIVATE-REFERENCE.png', PNG)
+    const realSecond = await fs.realpath(second)
+    const open = fs.open
+    let opens = 0
+    vi.spyOn(fs, 'open').mockImplementation(async (filePath, flags, mode) => {
+      if (filePath === realSecond) {
+        opens += 1
+        if (opens === 2) {
+          await rm(second)
+        }
+      }
+      return open(filePath, flags, mode)
+    })
+    const result = await impl.callTool('generate_image', {
+      prompt: 'order',
+      inputImagePaths: [first, second],
+    })
+    expect(readPath(parseToolPayload(result), 'error')).toMatchObject({
+      code: 'INVALID_INPUT',
+      message: 'Reference 2: the file changed during the request.',
+      suggestion: 'Keep reference files unchanged while a request is in progress.',
+      details: { inputIndex: 2 },
+    })
+    expect(bound(result)).toBeLessThanOrEqual(2048)
+    expect(JSON.stringify(result)).not.toMatch(/PRIVATE-REFERENCE|ENOENT/u)
+    expect(opens).toBe(2)
+    expect(execute).not.toHaveBeenCalled()
+  })
+
+  it.each([{ maxReferenceBytes: 2 }, { maxTotalReferenceBytes: 5 }])(
+    'enforces model input limits before decoding references (%j)',
+    async (modelLimits) => {
+      limits = modelLimits
+      buildServer()
+      const first = await writeReference('first.png', Buffer.from('bad'))
+      const second = await writeReference('second.png', Buffer.from('bad'))
+      const result = await impl.callTool('generate_image', {
+        prompt: 'test',
+        inputImagePaths: [first, second],
+      })
+      expect(errorCode(result)).toBe('INPUT_LIMIT')
+      expect(execute).not.toHaveBeenCalled()
+    }
+  )
+
   it('classifies an upstream missing image as a bounded public error', async () => {
     execute.mockRejectedValueOnce(new Error('UPSTREAM-SECRET-MARKER returned no image'))
     classify = (): Error =>
@@ -150,13 +242,51 @@ describe('request and output boundaries', () => {
     const truncated = truncatedImageFixture('png')
     execute.mockResolvedValueOnce({ data: truncated, mimeType: 'image/png' })
     const first = await impl.callTool('generate_image', { prompt: 'truncated' })
-    expect(first.isError).toBe(true)
+    expect(errorCode(first)).toBe('UPSTREAM_RESPONSE')
     expect(await readdir(outputDir)).toEqual([])
 
     execute.mockResolvedValueOnce({ data: PNG, mimeType: 'image/jpeg' })
     const second = await impl.callTool('generate_image', { prompt: 'conflict' })
-    expect(second.isError).toBe(true)
+    expect(errorCode(second)).toBe('UPSTREAM_RESPONSE')
     expect(await readdir(outputDir)).toEqual([])
+  })
+
+  it('does not publish adapter output outside the operation MIME types', async () => {
+    responseMimeTypes = ['image/jpeg']
+    buildServer()
+    const result = await impl.callTool('generate_image', { prompt: 'test' })
+    expect(errorCode(result)).toBe('UPSTREAM_RESPONSE')
+    expect(await readdir(outputDir)).toEqual([])
+  })
+
+  it('does not publish an opaque PNG for a transparent request', async () => {
+    const result = await impl.callTool('generate_image', {
+      prompt: 'test',
+      transparentBackground: true,
+    })
+    expect(errorCode(result)).toBe('UPSTREAM_RESPONSE')
+    expect(await readdir(outputDir)).toEqual([])
+  })
+
+  it.each([
+    [401, 'UPSTREAM_AUTH'],
+    [429, 'UPSTREAM_RATE_LIMIT'],
+    [503, 'UPSTREAM_FAILURE'],
+  ])('preserves the upstream classification for HTTP %i', async (status, code) => {
+    execute.mockRejectedValueOnce(classifyImageStatus(status))
+    const result = await impl.callTool('generate_image', { prompt: 'test' })
+    expect(errorCode(result)).toBe(code)
+    expect(readPath(parseToolPayload(result), 'error', 'details', 'statusCode')).toBe(status)
+    expect(bound(result)).toBeLessThanOrEqual(2048)
+  })
+
+  it('hides the original unknown exception and prompt', async () => {
+    const prompt = 'PRIVATE-USER-PROMPT'
+    execute.mockRejectedValueOnce(new Error(`RAW-EXCEPTION ${prompt} ${'界'.repeat(8000)}`))
+    const result = await impl.callTool('generate_image', { prompt })
+    expect(errorCode(result)).toBe('INTERNAL_ERROR')
+    expect(bound(result)).toBeLessThanOrEqual(2048)
+    expect(JSON.stringify(result)).not.toMatch(/RAW-EXCEPTION|PRIVATE-USER-PROMPT/u)
   })
 
   it('returns a bounded error even for very long upstream diagnostics', async () => {
@@ -204,17 +334,62 @@ describe('request and output boundaries', () => {
     expect(await readFile(target)).toEqual(PNG)
   })
 
-  it('cleans temporary files when publication fails and keeps existing files', async () => {
+  it('classifies a real rename failure, cleans the staged file, and keeps the old image', async () => {
+    const marker = 'PRIVATE-OUTPUT-PATH'
     const target = resolve(outputDir, 'image.png')
-    await writeFile(target, PNG)
-    execute.mockImplementation(async () => {
-      throw new PublicImageError('FILE_WRITE_FAILED', 'write denied', 'Check permissions.')
-    })
+    await writeFile(target, PNG_ALPHA)
+    const rename = fs.rename
+    const commit = vi
+      .spyOn(fs, 'rename')
+      .mockImplementationOnce((from) => rename(from, resolve(outputDir, marker, 'image.png')))
     const result = await impl.callTool('generate_image', { prompt: 'test', fileName: 'image.png' })
     expect(result.isError).toBe(true)
     expect(errorCode(result)).toBe('FILE_WRITE_FAILED')
-    expect(await readFile(target)).toEqual(PNG)
-    expect((await readdir(outputDir)).filter((name) => name.startsWith('.image-'))).toEqual([])
+    expect(bound(result)).toBeLessThanOrEqual(2048)
+    expect(JSON.stringify(result)).not.toContain(marker)
+    expect(commit).toHaveBeenCalledOnce()
+    expect(await readFile(target)).toEqual(PNG_ALPHA)
+    expect(await readdir(outputDir)).toEqual(['image.png'])
+  })
+
+  it('includes queue and staging time and freezes processingTime before rename', async () => {
+    let now = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const hold = Promise.withResolvers<void>()
+    const active = Promise.withResolvers<void>()
+    execute.mockImplementation(async (job) => {
+      if (job.prompt === 'hold') {
+        if (execute.mock.calls.length === 2) {
+          active.resolve()
+        }
+        await hold.promise
+        throw new Error('release the two occupied slots')
+      }
+      return { data: PNG, mimeType: 'image/png' }
+    })
+    const stat = fs.stat
+    vi.spyOn(fs, 'stat').mockImplementationOnce((...args) => {
+      now += 11
+      return stat(...args)
+    })
+    const rename = fs.rename
+    vi.spyOn(fs, 'rename').mockImplementationOnce(async (from, to) => {
+      await rename(from, to)
+      now += 7
+    })
+    const holders = [
+      impl.callTool('generate_image', { prompt: 'hold' }),
+      impl.callTool('generate_image', { prompt: 'hold' }),
+    ]
+    await active.promise
+    const request = impl.callTool('generate_image', { prompt: 'queued', fileName: 'queued.png' })
+    expect(execute).toHaveBeenCalledTimes(2)
+    now += 20
+    hold.resolve()
+    const [result] = await Promise.all([request, ...holders])
+    expect(readPath(parseToolPayload(result), 'metadata', 'processingTime')).toBe(31)
+    expect(now).toBe(38)
+    expect(await readFile(resolve(outputDir, 'queued.png'))).toEqual(PNG)
   })
 
   it('propagates cancellation before publication and leaves no new file', async () => {

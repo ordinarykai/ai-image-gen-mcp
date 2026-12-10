@@ -30,17 +30,25 @@ IMAGE_API_KEY=你的 AP 区域密钥
 
 `optimize_prompt_options` 是上游的图像内优化开关，不是本服务修改提示词；服务发送的提示词保持调用者原文。
 
+## 最小调用
+
+使用上面的 `dola-seedream-5-0-pro-260628` 配置启动实例后，向 `generate_image` 传入以下参数。省略优化模式环境变量时发送 `standard`，省略尺寸及输出格式时由上游选择默认值。
+
+```json
+{"prompt":"木桌上的绿色陶瓷咖啡杯，柔和的窗边光"}
+```
+
 ## 尺寸与比例
 
 `imageSize` 的档位按模型而定（见上表）：仅 `dola-seedream-5-0-pro-260628` 另外接受合法像素尺寸 `WxH`。省略尺寸时由上游选择 2K。像素尺寸的总像素须在 921,600 至 4,624,220 之间，宽高比在 1:16 至 16:1 之间。
 
-使用档位或省略尺寸时，显式 `aspectRatio` 会在提示词末尾追加一条建议性句子 `Output aspect ratio: W:H.`。使用合法像素尺寸时，宽高比由尺寸本身决定，不再追加建议。
+使用档位或省略尺寸时，显式 `aspectRatio` 会在提示词末尾追加一条建议性句子 `Output aspect ratio: W:H.`。使用精确像素尺寸时，可省略 `aspectRatio`，也可提供与像素尺寸一致的比例。
 
 ## 格式与透明编辑
 
-`outputFormat` 按模型而定（见上表）：4.5 与 4.0 仅接受 `jpeg`，其余接受 `png` 或 `jpeg`，映射为 `output_format`。普通输出省略时采用上游默认值；显式 PNG 时返回并校验 PNG。
+`outputFormat` 按模型而定（见上表）：4.5 与 4.0 仅接受 `jpeg`，其余接受 `png` 或 `jpeg`。显式值映射为 `output_format`，保存前核对返回的实际格式。省略时采用上游默认值，并按模型支持的实际格式保存。
 
-`transparentBackground: true` 要求恰好一张带 alpha 通道的 PNG 参考图，服务发送 `background: "transparent"` 并要求 PNG 输出。非透明输入、多图或不带 alpha 的 PNG 会在上游前失败。
+`transparentBackground: true` 适用于支持 PNG 的模型编辑，要求恰好一张带 alpha 或透明信息的 PNG 参考图。服务发送 `background: "transparent"`，并在保存前确认返回 PNG 含透明信息。
 
 ## 编辑
 

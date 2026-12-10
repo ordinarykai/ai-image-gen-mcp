@@ -1,26 +1,69 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { deflateSync } from 'node:zlib'
+import { describe, expect, it } from 'vitest'
+import { normalizeImage } from '../../api/imageTransport.js'
+import { grayscalePngFixture } from '../../tests/helpers/imageFixtures.js'
 import {
   getExtensionFromMimeType,
   getMimeTypeForOutputFormat,
   getMimeTypeFromExtension,
+  inspectImage,
   matchesImageDataMimeType,
-  normalizeMimeType,
   reconcileFileNameExtension,
   resolvePreferredOutputFormat,
   SUPPORTED_EXTENSIONS,
 } from '../mimeUtils'
 
 describe('mimeUtils', () => {
-  afterEach(() => {
-    vi.restoreAllMocks()
+  describe('PNG data integrity', () => {
+    const compressed = deflateSync(Buffer.from([0, 42]))
+
+    it('accepts an interlaced PNG with its zlib stream split across IDAT chunks', () => {
+      const bytes = grayscalePngFixture({ compressed, interlaced: true, splitIdat: true })
+      expect(normalizeImage(bytes)).toEqual({ data: bytes, mimeType: 'image/png' })
+    })
+
+    it.each([
+      ['truncated zlib stream', compressed.subarray(0, -1)],
+      ['extra compressed bytes', Buffer.concat([compressed, Buffer.from([0])])],
+      ['invalid filter', deflateSync(Buffer.from([5, 42]))],
+      ['too many decoded bytes', deflateSync(Buffer.alloc(1024 * 1024))],
+    ] as const)('rejects CRC-correct chunks containing %s', (_description, data) => {
+      expect(() => normalizeImage(grayscalePngFixture({ compressed: data }))).toThrow(
+        /PNG image data/u
+      )
+    })
+
+    it('rejects dimensions that exceed the scanline budget before inflating', () => {
+      const bytes = grayscalePngFixture({ width: 50_000, height: 50_000 })
+      expect(() => normalizeImage(bytes)).toThrow(/PNG image data/u)
+    })
+  })
+
+  describe('PNG transparency', () => {
+    const transparentSample = Buffer.from([0, 42])
+
+    it('recognizes a valid grayscale transparency sample', () => {
+      const bytes = grayscalePngFixture({ transparency: [transparentSample] })
+      expect(inspectImage(bytes)?.hasAlpha).toBe(true)
+      expect(normalizeImage(bytes, { transparentBackground: true }).data).toEqual(bytes)
+    })
+
+    it.each([
+      { transparency: [Buffer.from([42])] },
+      { transparency: [Buffer.from([1, 0])] },
+      { transparency: [transparentSample, transparentSample] },
+      { transparency: [transparentSample], lateTransparency: true },
+    ])('rejects malformed transparency chunks %#', (options) => {
+      const bytes = grayscalePngFixture(options)
+      expect(inspectImage(bytes)).toBeUndefined()
+      expect(() => normalizeImage(bytes, { transparentBackground: true })).toThrow()
+    })
   })
 
   describe('SUPPORTED_EXTENSIONS', () => {
     // Accepted input extensions are a contract: they gate input-image reading and validation.
     it('contains exactly the supported extensions', () => {
-      expect(new Set(SUPPORTED_EXTENSIONS)).toEqual(
-        new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp'])
-      )
+      expect(new Set(SUPPORTED_EXTENSIONS)).toEqual(new Set(['.jpg', '.jpeg', '.png', '.webp']))
     })
   })
 
@@ -29,16 +72,8 @@ describe('mimeUtils', () => {
       ['image/jpeg', '.jpg'],
       ['image/png', '.png'],
       ['image/webp', '.webp'],
-      ['image/gif', '.gif'],
-      ['image/bmp', '.bmp'],
-    ])('maps %s to %s', (mimeType, extension) => {
+    ] as const)('maps %s to %s', (mimeType, extension) => {
       expect(getExtensionFromMimeType(mimeType)).toBe(extension)
-    })
-
-    it('should fall back to .png for unknown MIME type', () => {
-      vi.spyOn(console, 'error').mockImplementation(() => {})
-
-      expect(getExtensionFromMimeType('image/tiff')).toBe('.png')
     })
   })
 
@@ -48,16 +83,12 @@ describe('mimeUtils', () => {
       ['.jpeg', 'image/jpeg'],
       ['.png', 'image/png'],
       ['.webp', 'image/webp'],
-      ['.gif', 'image/gif'],
-      ['.bmp', 'image/bmp'],
     ])('maps %s to %s', (extension, mimeType) => {
       expect(getMimeTypeFromExtension(extension)).toBe(mimeType)
     })
 
-    it('should return image/png for unknown extension', () => {
-      const result = getMimeTypeFromExtension('.tiff')
-
-      expect(result).toBe('image/png')
+    it('leaves an unknown extension unmapped', () => {
+      expect(getMimeTypeFromExtension('.tiff')).toBeUndefined()
     })
   })
 
@@ -115,18 +146,6 @@ describe('mimeUtils', () => {
       expect(matchesImageDataMimeType(jpeg, 'image/jpeg')).toBe(true)
       expect(matchesImageDataMimeType(png, 'image/jpeg')).toBe(false)
       expect(matchesImageDataMimeType(Buffer.from('not-an-image'), 'image/png')).toBe(false)
-    })
-  })
-
-  describe('normalizeMimeType', () => {
-    it.each(['image/jpeg', 'image/png', 'image/webp'])('preserves supported %s', (mimeType) => {
-      expect(normalizeMimeType(mimeType)).toBe(mimeType)
-    })
-
-    it('should return image/png for unknown MIME type', () => {
-      vi.spyOn(console, 'error').mockImplementation(() => {})
-
-      expect(normalizeMimeType('image/tiff')).toBe('image/png')
     })
   })
 })

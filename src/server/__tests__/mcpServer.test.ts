@@ -135,6 +135,7 @@ describe('instance-bound MCP server', () => {
     { prompt: 'test', useGoogleSearch: true },
     { prompt: 'test', transparentBackground: true, fileName: 'image.jpg' },
     { prompt: 'test', fileName: 'image.png', outputFormat: 'jpeg' },
+    { prompt: 'test', fileName: 'image.webp', outputFormat: 'png' },
   ])('rejects invalid arguments before an upstream request', async (args) => {
     expect((await createMCPServer({}, binding()).callTool('generate_image', args)).isError).toBe(
       true

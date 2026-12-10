@@ -64,17 +64,18 @@ describe('Seedream REST image contract', () => {
     ratio?: string
     format?: 'png' | 'jpeg'
     transparent?: boolean
+    model?: string
   }
 
   async function run(
     operation: 'generate' | 'edit',
     options: RunOptions = {},
-    refs: { data: Buffer; mimeType: 'image/png'; hasAlpha: boolean }[] = []
+    refs: { data: Buffer; mimeType: 'image/png' | 'image/jpeg'; hasAlpha: boolean }[] = []
   ): Promise<NormalizedImage> {
     const { seedreamImageProvider } = await import('../capabilities.js')
     const binding = createImageProviderRegistry([seedreamImageProvider]).bind({
       IMAGE_PROVIDER: 'seedream',
-      IMAGE_MODEL: 'dola-seedream-5-0-pro-260628',
+      IMAGE_MODEL: options.model ?? 'dola-seedream-5-0-pro-260628',
       IMAGE_API_KEY: 'test-ark-key',
       IMAGE_API_BASE_URL: endpoint,
       ...(options.mode && { SEEDREAM_OPTIMIZE_PROMPT_MODE: options.mode }),
@@ -91,7 +92,7 @@ describe('Seedream REST image contract', () => {
       binding.preflight({
         request,
         operation,
-        referenceByteLengths: refs.map((item) => item.data.length),
+        references: refs.map(({ data, mimeType }) => ({ byteLength: data.length, mimeType })),
       })
     )
     return binding.execute({
@@ -122,6 +123,11 @@ describe('Seedream REST image contract', () => {
     expect(String(body['prompt'])).toContain('  Keep "春日限定"  ')
   })
 
+  it('sends the bound capability default when the deployment omits optimize mode', async () => {
+    await run('generate')
+    expect(readPath(calls[0]?.body, 'optimize_prompt_options', 'mode')).toBe('standard')
+  })
+
   it('sends one reference as a data URL string and honors explicit PNG', async () => {
     response = { data: [{ b64_json: png.toString('base64') }] }
     await run('edit', { format: 'png' }, [{ data: png, mimeType: 'image/png', hasAlpha: false }])
@@ -145,12 +151,65 @@ describe('Seedream REST image contract', () => {
   })
 
   it('requests transparent output for exactly one alpha PNG reference', async () => {
-    response = { data: [{ b64_json: png.toString('base64') }] }
+    response = { data: [{ b64_json: pngAlpha.toString('base64') }] }
     await run('edit', { format: 'png', transparent: true }, [
       { data: pngAlpha, mimeType: 'image/png', hasAlpha: true },
     ])
     expect(readPath(expectRecord(calls[0]?.body, 'body'), 'background')).toBe('transparent')
   })
+
+  it('requires the aspect ratio to match exact pixel dimensions', async () => {
+    await expect(run('generate', { size: '1600x900', ratio: '1:1' })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    })
+    expect(calls).toHaveLength(0)
+    await run('generate', { size: '1600x900', ratio: '16:9' })
+    expect(readPath(calls[0]?.body, 'prompt')).toBe('  Keep "春日限定"  ')
+  })
+
+  it.each([{ format: 'jpeg' as const }, { model: 'doubao-seedream-4-5-251128' }])(
+    'rejects PNG when the output contract requires JPEG (%j)',
+    async (options) => {
+      response = { data: [{ b64_json: png.toString('base64') }] }
+      await expect(run('generate', options)).rejects.toMatchObject({ code: 'UPSTREAM_RESPONSE' })
+      expect(calls).toHaveLength(1)
+    }
+  )
+
+  it('rejects opaque upstream PNG for a transparent edit', async () => {
+    response = { data: [{ b64_json: png.toString('base64') }] }
+    await expect(
+      run('edit', { transparent: true }, [
+        { data: pngAlpha, mimeType: 'image/png', hasAlpha: true },
+      ])
+    ).rejects.toMatchObject({ code: 'UPSTREAM_RESPONSE' })
+    expect(calls).toHaveLength(1)
+  })
+
+  it('rejects transparent generation before an upstream request', async () => {
+    await expect(run('generate', { transparent: true })).rejects.toMatchObject({
+      code: 'UNSUPPORTED_OPTION',
+    })
+    expect(calls).toHaveLength(0)
+  })
+
+  it.each([
+    [{ data: png, mimeType: 'image/png' as const, hasAlpha: false }],
+    [{ data: jpeg, mimeType: 'image/jpeg' as const, hasAlpha: false }],
+    Array.from({ length: 2 }, () => ({
+      data: pngAlpha,
+      mimeType: 'image/png' as const,
+      hasAlpha: true,
+    })),
+  ])(
+    'rejects incompatible transparent edit input %# with zero HTTP calls',
+    async (...references) => {
+      await expect(run('edit', { transparent: true }, references)).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+      })
+      expect(calls).toHaveLength(0)
+    }
+  )
 
   it('classifies HTTP status without following redirects', async () => {
     status = 401

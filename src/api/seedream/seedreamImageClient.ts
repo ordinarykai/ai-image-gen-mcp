@@ -1,28 +1,14 @@
 import type { NormalizedImage } from '../../types/image.js'
+import { PublicImageError } from '../../utils/errors.js'
 import { classifyImageStatus, UpstreamImageError } from '../errorClassification.js'
 import type { ResolvedImageJob } from '../imageClient.js'
-import { createImageFetch, normalizeBase64Image, readImageResponseJson } from '../imageTransport.js'
+import { createImageFetch, normalizeJobImage, readImageResponseJson } from '../imageTransport.js'
 import { toBase64 } from '../inputImages.js'
 
-function validatePixelSize(size: string): boolean {
-  const match = /^([1-9][0-9]*)x([1-9][0-9]*)$/u.exec(size)
-  if (!match) {
-    return false
-  }
-  const width = Number(match[1])
-  const height = Number(match[2])
-  if (!width || !height) {
-    return false
-  }
-  const pixels = width * height
-  const ratio = Math.max(width, height) / Math.min(width, height)
-  return pixels >= 921_600 && pixels <= 4_624_220 && ratio <= 16
-}
-
 /** Ratio hints are advisory only for tier sizes; explicit pixels carry their ratio. */
-function promptForJob(job: ResolvedImageJob, size: string | undefined): string {
+function promptForJob(job: ResolvedImageJob): string {
   const aspectRatio = job.nativeParams['aspectRatio']
-  if (typeof aspectRatio !== 'string' || (size !== undefined && validatePixelSize(size))) {
+  if (typeof aspectRatio !== 'string') {
     return job.prompt
   }
   const [width, height] = aspectRatio.split(':').map(Number)
@@ -34,9 +20,10 @@ function assertTransparentReference(job: ResolvedImageJob): void {
     return
   }
   if (job.references.length !== 1 || job.references[0]?.hasAlpha !== true) {
-    throw new UpstreamImageError(
-      'UPSTREAM_FAILURE',
-      'Transparent Seedream editing needs one PNG reference with alpha.'
+    throw new PublicImageError(
+      'INVALID_INPUT',
+      'Transparent Seedream editing needs one PNG reference with alpha.',
+      'Provide one PNG with an alpha channel or omit transparentBackground.'
     )
   }
 }
@@ -51,9 +38,8 @@ function buildBody(job: ResolvedImageJob): Record<string, unknown> {
       ? params['outputFormat']
       : undefined
   const size = typeof params['size'] === 'string' ? params['size'] : undefined
-  const prompt = promptForJob(job, size)
+  const prompt = promptForJob(job)
   const transparent = params['transparentBackground'] === true
-  assertTransparentReference(job)
   const imageField: Record<string, unknown> = {}
   if (images.length === 1) {
     imageField['image'] = images[0]
@@ -70,7 +56,9 @@ function buildBody(job: ResolvedImageJob): Record<string, unknown> {
     ...(outputFormat && { output_format: outputFormat }),
     stream: false,
     watermark: false,
-    optimize_prompt_options: { mode: params['optimizePromptMode'] ?? 'standard' },
+    ...(params['optimizePromptMode'] !== undefined && {
+      optimize_prompt_options: { mode: params['optimizePromptMode'] },
+    }),
     ...(transparent && { background: 'transparent' }),
   }
 }
@@ -100,6 +88,7 @@ function readSingleImage(payload: unknown): string {
 /** Execute one Seedream request through the shared bounded HTTP boundary. */
 export async function executeSeedreamImage(job: ResolvedImageJob): Promise<NormalizedImage> {
   job.signal.throwIfAborted()
+  assertTransparentReference(job)
   const base = job.config.baseUrl.replace(/\/$/u, '')
   const url = `${base}/images/generations`
   const fetchBounded = createImageFetch({
@@ -121,11 +110,9 @@ export async function executeSeedreamImage(job: ResolvedImageJob): Promise<Norma
     throw classifyImageStatus(response.status)
   }
   const payload = await readImageResponseJson(response, job.signal)
-  const format = job.nativeParams['outputFormat'] === 'png' ? 'png' : undefined
-  return normalizeBase64Image(readSingleImage(payload), {
-    ...(format && { outputFormat: format }),
-    ...(job.capabilities.limits?.maxImageBytes !== undefined && {
-      maxImageBytes: job.capabilities.limits.maxImageBytes,
-    }),
+  const format = job.nativeParams['outputFormat']
+  return normalizeJobImage(job, readSingleImage(payload), {
+    ...((format === 'png' || format === 'jpeg') && { outputFormat: format }),
+    transparentBackground: job.nativeParams['transparentBackground'] === true,
   })
 }

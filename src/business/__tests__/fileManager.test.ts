@@ -4,7 +4,7 @@ import * as path from 'node:path'
 import { afterEach, describe, expect, it, type Mock, vi } from 'vitest'
 import { imageFixture, truncatedImageFixture } from '../../tests/helpers/imageFixtures.js'
 import { MAX_IMAGE_SIZE } from '../../types/image'
-import { FileOperationError, InputValidationError } from '../../utils/errors'
+import { InputValidationError } from '../../utils/errors'
 import * as fileManager from '../fileManager'
 
 const inputFileSystem: { open: Mock } = vi.hoisted(() => ({ open: vi.fn() }))
@@ -12,12 +12,12 @@ const inputFileSystem: { open: Mock } = vi.hoisted(() => ({ open: vi.fn() }))
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>()
   inputFileSystem.open.mockImplementation(actual.open)
-  return { ...actual, open: inputFileSystem.open }
+  return { ...actual, default: { ...actual.default, open: inputFileSystem.open } }
 })
 
 describe('FileManager', () => {
   const testOutputDir = path.join(process.cwd(), 'tmp', 'test-output')
-  const testImageData = Buffer.from('fake-image-data')
+  const allowedImages = ['image/png', 'image/jpeg', 'image/webp'] as const
 
   afterEach(async () => {
     try {
@@ -27,24 +27,13 @@ describe('FileManager', () => {
     }
   })
 
-  describe('readInputImage', () => {
-    it('reads image bytes and derives the MIME type from the resolved file', async () => {
-      const inputPath = path.join(testOutputDir, 'input.png')
-      await fs.mkdir(testOutputDir, { recursive: true })
-      await fs.writeFile(inputPath, testImageData)
-
-      const inputImage = await fileManager.readInputImage(inputPath)
-
-      expect(inputImage).toEqual({ data: testImageData, mimeType: 'image/png' })
-      expect(inputImage.data.buffer.byteLength).toBe(testImageData.length + 1)
-    })
-
+  describe('reference preflight and reading', () => {
     it('resolves symlinks before validating the target extension and MIME type', async () => {
       const targetDir = path.join(testOutputDir, 'target')
       const targetPath = path.join(targetDir, 'target.webp')
       const linkPath = path.join(testOutputDir, 'input.png')
       await fs.mkdir(targetDir, { recursive: true })
-      await fs.writeFile(targetPath, testImageData)
+      await fs.writeFile(targetPath, imageFixture('webp'))
 
       // Directory junctions exercise real path resolution without Windows symlink privileges.
       const useJunction = process.platform === 'win32'
@@ -55,9 +44,11 @@ describe('FileManager', () => {
         useJunction ? 'junction' : 'file'
       )
       const inputPath = useJunction ? path.join(linkPath, 'target.webp') : linkPath
-      const inputImage = await fileManager.readInputImage(inputPath)
+      const inputImage = await fileManager.readAdmittedReference(
+        await fileManager.preflightReference(inputPath, 1, allowedImages)
+      )
 
-      expect(inputImage).toEqual({ data: testImageData, mimeType: 'image/webp' })
+      expect(inputImage).toEqual({ data: imageFixture('webp'), mimeType: 'image/webp' })
       expect(inputFileSystem.open).toHaveBeenLastCalledWith(
         await fs.realpath(targetPath),
         expect.any(Number)
@@ -69,79 +60,48 @@ describe('FileManager', () => {
       ['a traversal segment', '/tmp/../etc/passwd', 'Path traversal attempt detected'],
       ['an unresolvable path', '/tmp/nonexistent-file-12345.png', 'File path cannot be resolved'],
     ])('rejects a path with %s', async (_condition, inputPath, message) => {
-      await expect(fileManager.readInputImage(inputPath)).rejects.toMatchObject({
+      await expect(
+        fileManager.preflightReference(inputPath, 1, allowedImages)
+      ).rejects.toMatchObject({
         name: 'SecurityError',
         message,
       })
     })
 
-    it('rejects a file with an unsupported extension', async () => {
-      const unsupportedPath = path.join(testOutputDir, 'input.txt')
+    it('rejects an unsupported extension even when PNG is permitted', async () => {
       await fs.mkdir(testOutputDir, { recursive: true })
-      await fs.writeFile(unsupportedPath, testImageData)
+      const inputPath = path.join(testOutputDir, 'input.txt')
+      await fs.writeFile(inputPath, imageFixture('png'))
+      await expect(fileManager.preflightReference(inputPath, 1, allowedImages)).rejects.toThrow(
+        'unsupported format'
+      )
+    })
 
-      await expect(fileManager.readInputImage(unsupportedPath)).rejects.toMatchObject({
-        name: 'SecurityError',
-        message: 'Unsupported file extension: .txt',
+    it('accepts the exact size limit during preflight and rejects one more byte', async () => {
+      await fs.mkdir(testOutputDir, { recursive: true })
+      const inputPath = path.join(testOutputDir, 'size.png')
+      await fs.writeFile(inputPath, Buffer.alloc(MAX_IMAGE_SIZE))
+      await expect(
+        fileManager.preflightReference(inputPath, 1, allowedImages)
+      ).resolves.toMatchObject({
+        byteLength: MAX_IMAGE_SIZE,
+      })
+      await fs.appendFile(inputPath, Buffer.alloc(1))
+      await expect(
+        fileManager.preflightReference(inputPath, 1, allowedImages)
+      ).rejects.toMatchObject({
+        code: 'INPUT_LIMIT',
       })
     })
-
-    it('accepts a file exactly at the 10MB limit', async () => {
-      const inputPath = path.join(testOutputDir, 'exact-limit.png')
-      const data = Buffer.alloc(MAX_IMAGE_SIZE, 0x61)
-      await fs.mkdir(testOutputDir, { recursive: true })
-      await fs.writeFile(inputPath, data)
-
-      const inputImage = await fileManager.readInputImage(inputPath)
-
-      expect(inputImage.data.length).toBe(10 * 1024 * 1024)
-      expect(inputImage.data.equals(data)).toBe(true)
-    })
-
-    it('rejects a file one byte over the 10MB limit', async () => {
-      const inputPath = path.join(testOutputDir, 'over-limit.png')
-      await fs.mkdir(testOutputDir, { recursive: true })
-      await fs.writeFile(inputPath, Buffer.alloc(MAX_IMAGE_SIZE + 1, 0x62))
-
-      const read = fileManager.readInputImage(inputPath)
-
-      await expect(read).rejects.toBeInstanceOf(InputValidationError)
-      await expect(read).rejects.toThrow('Image size exceeds 10.0MB limit. Current size: 10.0MB')
-    })
-
-    it('rejects a file that grows past the limit after its size was checked', async () => {
-      const inputPath = path.join(testOutputDir, 'growth.png')
-      await fs.mkdir(testOutputDir, { recursive: true })
-      await fs.writeFile(inputPath, Buffer.from('initial-file'))
-      let servedBytes = 0
-      const close = vi.fn(async () => undefined)
-      // Mock-boundary rationale: a real file cannot grow between stat and read deterministically,
-      // so only the external file handle is simulated; path checks and bounded reading stay real.
-      const growingHandle = {
-        stat: async () => ({ isFile: () => true, size: 12 }),
-        read: async (buffer: Buffer, offset: number, length: number) => {
-          const bytesRead = Math.min(length, MAX_IMAGE_SIZE + 1 - servedBytes)
-          buffer.fill(0x63, offset, offset + bytesRead)
-          servedBytes += bytesRead
-          return { buffer, bytesRead }
-        },
-        close,
-      }
-      inputFileSystem.open.mockImplementationOnce(async () => growingHandle)
-
-      const read = fileManager.readInputImage(inputPath)
-
-      await expect(read).rejects.toThrow('Image size exceeds 10.0MB limit. Current size: 10.0MB')
-      expect(close).toHaveBeenCalledTimes(1)
-    })
-
     it('rejects a directory that carries an image extension', async () => {
       const directoryPath = path.join(testOutputDir, 'non-regular.png')
       await fs.mkdir(directoryPath, { recursive: true })
 
-      await expect(fileManager.readInputImage(directoryPath)).rejects.toMatchObject({
-        name: 'InputValidationError',
-        message: 'Input image must be a regular file',
+      await expect(
+        fileManager.preflightReference(directoryPath, 1, allowedImages)
+      ).rejects.toMatchObject({
+        name: 'ReferenceInputError',
+        message: expect.stringContaining('must be a regular file'),
       })
     })
 
@@ -155,7 +115,7 @@ describe('FileManager', () => {
           execFile('/usr/bin/mkfifo', [fifoPath], (error) => (error ? reject(error) : resolve()))
         })
 
-        const read = fileManager.readInputImage(fifoPath).then(
+        const read = fileManager.preflightReference(fifoPath, 1, allowedImages).then(
           () => 'resolved' as const,
           (error: unknown) => error
         )
@@ -174,43 +134,40 @@ describe('FileManager', () => {
         }
 
         expect(outcome).toBeInstanceOf(InputValidationError)
-        expect(outcome).toMatchObject({ message: 'Input image must be a regular file' })
+        expect(outcome).toMatchObject({
+          message: expect.stringContaining('must be a regular file'),
+        })
       }
     )
   })
 
-  describe('saveImage', () => {
-    it('should create directory automatically if it does not exist', async () => {
-      const nestedPath = path.join(testOutputDir, 'nested', 'deep', 'test-image.png')
-
-      const result = await fileManager.saveImage(testImageData, nestedPath)
-
-      expect(result.success).toBe(true)
-      if (result.success) {
-        expect(result.data).toBe(nestedPath)
-        const savedData = await fs.readFile(nestedPath)
-        expect(savedData).toEqual(testImageData)
-      }
+  it('publishes a valid image and creates missing output directories', async () => {
+    const png = imageFixture('png')
+    const plan = fileManager.createOutputPlan({
+      outputDir: path.join(testOutputDir, 'nested', 'deep'),
+      fileName: 'test.png',
+      outputFormat: 'png',
+      provider: 'test',
+      model: 'test-model',
     })
-
-    it('should return FileOperationError when save fails due to invalid path', async () => {
-      const invalidPath = '/invalid/\0/path/test.png'
-
-      const result = await fileManager.saveImage(testImageData, invalidPath)
-
-      expect(result.success).toBe(false)
-      if (!result.success) {
-        expect(result.error).toBeInstanceOf(FileOperationError)
-        expect(result.error.message).toContain('Failed to create directory')
-      }
+    const target = plan.targets['image/png']
+    if (!target) {
+      throw new Error('Missing output target')
+    }
+    await fileManager.publishImage(plan, png, target.filePath, {
+      signal: new AbortController().signal,
+      maxImageBytes: png.length,
+      provider: 'test',
+      model: 'test-model',
+      processingTime: 0,
     })
+    expect(await fs.readFile(target.filePath)).toEqual(png)
   })
-
   describe('generateFileName', () => {
     it.each([
       [undefined, 'png'],
       ['image/jpeg', 'jpg'],
-    ])('uses the expected extension for MIME type %s', (mimeType, extension) => {
+    ] as const)('uses the expected extension for MIME type %s', (mimeType, extension) => {
       expect(fileManager.generateFileName(mimeType)).toMatch(
         new RegExp(`^image-\\d{13}-[0-9a-f]{8}\\.${extension}$`)
       )
@@ -248,6 +205,43 @@ describe('FileManager', () => {
       expect(loaded.hasAlpha).toBe(true)
     })
 
+    it('closes the handle when the request is cancelled during a read', async () => {
+      await fs.mkdir(testOutputDir, { recursive: true })
+      const inputPath = path.join(testOutputDir, 'reference.png')
+      await fs.writeFile(inputPath, png)
+      const descriptor = await fileManager.preflightReference(inputPath, 1, allowed)
+      const controller = new AbortController()
+      const cause = new Error('request cancelled')
+      const handle = await fs.open(inputPath)
+      const close = vi.spyOn(handle, 'close')
+      const read = vi.spyOn(handle, 'read').mockImplementationOnce(async () => {
+        controller.abort(cause)
+        return { bytesRead: 0, buffer: Buffer.alloc(0) }
+      })
+      inputFileSystem.open.mockResolvedValueOnce(handle)
+      await expect(fileManager.readAdmittedReference(descriptor, controller.signal)).rejects.toBe(
+        cause
+      )
+      expect(read).toHaveBeenCalledOnce()
+      expect(close).toHaveBeenCalledOnce()
+    })
+
+    it('rejects a short read even if the bytes read form a complete image', async () => {
+      await fs.mkdir(testOutputDir, { recursive: true })
+      const inputPath = path.join(testOutputDir, 'reference.png')
+      await fs.writeFile(inputPath, Buffer.concat([png, Buffer.alloc(1)]))
+      const descriptor = await fileManager.preflightReference(inputPath, 1, allowed)
+      const handle = await fs.open(inputPath)
+      const read = handle.read.bind(handle)
+      vi.spyOn(handle, 'read')
+        .mockImplementationOnce(async (buffer) => read(buffer, 0, png.length, 0))
+        .mockResolvedValueOnce({ bytesRead: 0, buffer: Buffer.alloc(0) })
+      inputFileSystem.open.mockResolvedValueOnce(handle)
+      await expect(fileManager.readAdmittedReference(descriptor)).rejects.toThrow(
+        'changed during the request'
+      )
+    })
+
     it('rejects a descriptor whose file was replaced before the admitted read', async () => {
       await fs.mkdir(testOutputDir, { recursive: true })
       const inputPath = path.join(testOutputDir, 'reference.png')
@@ -256,7 +250,7 @@ describe('FileManager', () => {
       await fs.writeFile(inputPath, imageFixture('jpeg'))
 
       await expect(fileManager.readAdmittedReference(descriptor)).rejects.toMatchObject({
-        name: 'InputValidationError',
+        name: 'ReferenceInputError',
         message: expect.stringContaining('changed during the request'),
       })
     })
@@ -267,7 +261,7 @@ describe('FileManager', () => {
       await fs.writeFile(inputPath, imageFixture('webp'))
       await expect(
         fileManager.preflightReference(inputPath, 2, ['image/png', 'image/jpeg'])
-      ).rejects.toMatchObject({ name: 'InputValidationError' })
+      ).rejects.toMatchObject({ name: 'ReferenceInputError' })
     })
 
     it('rejects an admitted reference whose bytes are a truncated container', async () => {
@@ -276,8 +270,8 @@ describe('FileManager', () => {
       await fs.writeFile(inputPath, truncatedImageFixture('png'))
       const descriptor = await fileManager.preflightReference(inputPath, 1, allowed)
       await expect(fileManager.readAdmittedReference(descriptor)).rejects.toMatchObject({
-        name: 'InputValidationError',
-        message: expect.stringContaining('invalid or mismatched image format'),
+        name: 'ReferenceInputError',
+        message: expect.stringContaining('image is invalid or incomplete'),
       })
     })
   })

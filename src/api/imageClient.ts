@@ -4,6 +4,7 @@ import type {
   LoadedImageReference,
   NormalizedImage,
   OutputPlan,
+  ReferenceDescriptor,
 } from '../types/image.js'
 import type { GenerateImageRequest, ImageOutputFormat } from '../types/mcp.js'
 import type { Result } from '../types/result.js'
@@ -43,7 +44,7 @@ export interface ModelCapabilities {
 export interface ImageJobPreflight {
   readonly request: GenerateImageRequest
   readonly operation: ImageOperation
-  readonly referenceByteLengths: readonly number[]
+  readonly references: readonly Pick<ReferenceDescriptor, 'byteLength' | 'mimeType'>[]
 }
 
 type NativeImageParams = Readonly<Record<string, unknown>>

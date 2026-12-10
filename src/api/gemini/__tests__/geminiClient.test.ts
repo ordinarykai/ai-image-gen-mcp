@@ -1,15 +1,21 @@
+import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createImageProviderRegistry } from '../../../server/imageProviderRegistry.js'
+import { MCPServerImpl } from '../../../server/mcpServer.js'
 import { imageFixture } from '../../../tests/helpers/imageFixtures.js'
 import {
   expectArray,
   expectRecord,
   parseJsonObject,
+  parseToolPayload,
   readPath,
 } from '../../../tests/helpers/inspect.js'
 import type { NormalizedImage } from '../../../types/image.js'
 import { unwrapOrThrow } from '../../../types/result.js'
+import { geminiImageProvider } from '../capabilities.js'
 
 const png = imageFixture('png')
 const pngAlpha = imageFixture('png-alpha')
@@ -75,6 +81,7 @@ describe('Gemini REST image contract', () => {
     search?: boolean
     transparent?: boolean
     aspectRatio?: string
+    maxRequestBodyBytes?: number
   }
 
   async function run(
@@ -82,10 +89,32 @@ describe('Gemini REST image contract', () => {
     options: RunOptions = {},
     refs: { data: Buffer; mimeType: 'image/png' | 'image/jpeg' | 'image/webp' }[] = []
   ): Promise<NormalizedImage> {
-    const { geminiImageProvider } = await import('../capabilities.js')
-    const binding = createImageProviderRegistry([geminiImageProvider]).bind({
+    const model = options.model ?? 'gemini-nano-banana-3'
+    const capabilities = geminiImageProvider.models.get(model)
+    if (!capabilities) {
+      throw new Error('Missing Gemini capabilities')
+    }
+    const provider =
+      options.maxRequestBodyBytes === undefined
+        ? geminiImageProvider
+        : {
+            ...geminiImageProvider,
+            models: new Map([
+              [
+                model,
+                {
+                  ...capabilities,
+                  limits: {
+                    ...capabilities.limits,
+                    maxRequestBodyBytes: options.maxRequestBodyBytes,
+                  },
+                },
+              ],
+            ]),
+          }
+    const binding = createImageProviderRegistry([provider]).bind({
       IMAGE_PROVIDER: 'gemini',
-      IMAGE_MODEL: options.model ?? 'gemini-nano-banana-3',
+      IMAGE_MODEL: model,
       IMAGE_API_KEY: 'test-gemini-key',
       IMAGE_API_BASE_URL: endpoint,
       ...(options.thinking && { GEMINI_THINKING_LEVEL: options.thinking }),
@@ -102,7 +131,7 @@ describe('Gemini REST image contract', () => {
       binding.preflight({
         request,
         operation,
-        referenceByteLengths: refs.map((item) => item.data.length),
+        references: refs.map(({ data, mimeType }) => ({ byteLength: data.length, mimeType })),
       })
     )
     return binding.execute({
@@ -116,9 +145,19 @@ describe('Gemini REST image contract', () => {
   }
 
   it('sends the bound model, native fields, and API key to v1beta', async () => {
+    response = {
+      candidates: [
+        candidate({
+          inlineData: {
+            mimeType: 'image/png',
+            data: pngAlpha.toString('base64'),
+          },
+        }),
+      ],
+    }
     expect(
       await run('generate', { thinking: 'high', format: 'png', search: true, transparent: true })
-    ).toEqual({ data: png, mimeType: 'image/png' })
+    ).toEqual({ data: pngAlpha, mimeType: 'image/png' })
     expect(calls).toHaveLength(1)
     expect(calls[0]?.path).toBe('/v1beta/models/gemini-nano-banana-3:generateContent')
     expect(calls[0]?.apiKey).toBe('test-gemini-key')
@@ -151,6 +190,32 @@ describe('Gemini REST image contract', () => {
     expect(parts[2]).toEqual({ text: '  Keep "春日限定"  ' })
   })
 
+  it('allows the exact UTF-8 body limit and rejects one byte less without an HTTP call', async () => {
+    const refs = [
+      { data: png, mimeType: 'image/png' },
+      { data: imageFixture('jpeg'), mimeType: 'image/jpeg' },
+    ] as const
+    const options = { search: true, format: 'png', thinking: 'high', aspectRatio: '1:1' } as const
+    await run('edit', options, [...refs])
+    const maxRequestBodyBytes = Buffer.byteLength(JSON.stringify(calls[0]?.body), 'utf8')
+    await run('edit', { ...options, maxRequestBodyBytes }, [...refs])
+    await expect(
+      run('edit', { ...options, maxRequestBodyBytes: maxRequestBodyBytes - 1 }, [...refs])
+    ).rejects.toMatchObject({ code: 'INPUT_LIMIT' })
+    expect(calls).toHaveLength(2)
+  })
+
+  it('does not let a larger model limit override the Gemini body ceiling', async () => {
+    const refs = [
+      { data: Buffer.alloc(7_500_000), mimeType: 'image/png' },
+      { data: Buffer.alloc(7_500_000), mimeType: 'image/png' },
+    ] as const
+    await expect(run('edit', { maxRequestBodyBytes: 21_000_000 }, [...refs])).rejects.toMatchObject(
+      { code: 'INPUT_LIMIT' }
+    )
+    expect(calls).toEqual([])
+  })
+
   it('classifies HTTP status without following redirects', async () => {
     status = 401
     await expect(run('generate')).rejects.toMatchObject({ code: 'UPSTREAM_AUTH' })
@@ -162,8 +227,60 @@ describe('Gemini REST image contract', () => {
     await expect(run('generate')).rejects.toMatchObject({ code: 'UPSTREAM_RESPONSE' })
   })
 
+  const inline = { inlineData: { data: png.toString('base64'), mimeType: 'image/png' } }
+  const candidate = (...parts: unknown[]): object => ({ content: { parts } })
+
+  it.each([
+    ['no image', [candidate({ text: 'no image' })], png.length],
+    ['two images in a candidate', [candidate(inline, inline)], png.length],
+    ['two image candidates', [candidate(inline), candidate(inline)], png.length],
+    [
+      'noncanonical Base64',
+      [candidate({ inlineData: { ...inline.inlineData, data: `!${inline.inlineData.data}` } })],
+      png.length,
+    ],
+    ['oversized decoded bytes', [candidate(inline)], png.length - 1],
+    [
+      'mismatched MIME',
+      [candidate({ inlineData: { ...inline.inlineData, mimeType: 'image/jpeg' } })],
+      png.length,
+    ],
+  ])('rejects %s without publishing a file', async (_case, candidates, maxImageBytes) => {
+    response = { candidates }
+    const model = 'gemini-nano-banana-3'
+    const capabilities = geminiImageProvider.models.get(model)
+    if (!capabilities) {
+      throw new Error('Missing Gemini capabilities')
+    }
+    const outputDir = await mkdtemp(join(tmpdir(), 'gemini-response-'))
+    try {
+      const registry = createImageProviderRegistry([
+        {
+          ...geminiImageProvider,
+          models: new Map([
+            [model, { ...capabilities, limits: { ...capabilities.limits, maxImageBytes } }],
+          ]),
+        },
+      ])
+      const binding = registry.bind({
+        IMAGE_PROVIDER: 'gemini',
+        IMAGE_MODEL: model,
+        IMAGE_API_KEY: 'test-gemini-key',
+        IMAGE_API_BASE_URL: endpoint,
+        IMAGE_OUTPUT_DIR: outputDir,
+      })
+      const result = await new MCPServerImpl({}, binding, registry).callTool('generate_image', {
+        prompt: 'test',
+      })
+      expect(result.isError).toBe(true)
+      expect(readPath(parseToolPayload(result), 'error', 'code')).toBe('UPSTREAM_RESPONSE')
+      expect(await readdir(outputDir)).toEqual([])
+    } finally {
+      await rm(outputDir, { recursive: true, force: true })
+    }
+  })
+
   it('binds all five current models without a profile', async () => {
-    const { geminiImageProvider } = await import('../capabilities.js')
     const registry = createImageProviderRegistry([geminiImageProvider])
     for (const model of [
       'gemini-nano-banana-3',
@@ -191,7 +308,6 @@ describe('Gemini REST image contract', () => {
   })
 
   it('accepts panoramic ratios on 3.1 Flash Image but not on 2.5 Flash Image', async () => {
-    const { geminiImageProvider } = await import('../capabilities.js')
     const registry = createImageProviderRegistry([geminiImageProvider])
     const base = {
       IMAGE_PROVIDER: 'gemini',
@@ -203,7 +319,7 @@ describe('Gemini REST image contract', () => {
       flash31.preflight({
         request: { prompt: 'p', aspectRatio: '1:8' },
         operation: 'generate',
-        referenceByteLengths: [],
+        references: [],
       }).success
     ).toBe(true)
     const flash25 = registry.bind({ ...base, IMAGE_MODEL: 'gemini-2.5-flash-image' })
@@ -211,7 +327,7 @@ describe('Gemini REST image contract', () => {
       flash25.preflight({
         request: { prompt: 'p', aspectRatio: '1:8' },
         operation: 'generate',
-        referenceByteLengths: [],
+        references: [],
       }).success
     ).toBe(false)
   })

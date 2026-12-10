@@ -8,11 +8,7 @@ import { openAIImageProvider } from '../api/openai/capabilities.js'
 import { seedreamImageProvider } from '../api/seedream/capabilities.js'
 import type { InstanceConfig, NormalizedImage } from '../types/image.js'
 import { unwrapOrThrow } from '../types/result.js'
-import {
-  PLATFORM_NATIVE_VARIABLES,
-  parseImageBaseUrl,
-  readInstanceConfig,
-} from '../utils/config.js'
+import { parseImageBaseUrl, readInstanceConfig } from '../utils/config.js'
 import { ConfigError } from '../utils/errors.js'
 
 function bindNativeOptions(
@@ -95,13 +91,11 @@ export function createImageProviderRegistry(
     throw new Error('Duplicate image provider registration.')
   }
   const nativeOwners = new Map<string, string>()
-  for (const [owner, variables] of Object.entries(PLATFORM_NATIVE_VARIABLES)) {
-    for (const variable of variables) {
-      nativeOwners.set(variable, owner)
-    }
-  }
   for (const platform of definitions) {
     for (const variable of Object.keys(platform.nativeVariables)) {
+      if (nativeOwners.has(variable)) {
+        throw new Error(`Duplicate native image setting registration: ${variable}.`)
+      }
       nativeOwners.set(variable, platform.id)
     }
   }

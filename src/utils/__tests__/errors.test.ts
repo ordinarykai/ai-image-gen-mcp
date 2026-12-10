@@ -1,24 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FileOperationError, GeminiAPIError, SecurityError } from '../errors'
-
-describe('GeminiAPIError', () => {
-  describe('suggestion getter', () => {
-    it('should reference the image model when message contains model/access/permission keywords', () => {
-      const error = new GeminiAPIError('Model not found or access denied')
-
-      const suggestion = error.suggestion
-
-      expect(suggestion).toContain('gemini-nano-banana-3')
-    })
-
-    it('should use custom suggestion when provided', () => {
-      const customSuggestion = 'Custom suggestion text'
-      const error = new GeminiAPIError('Some error', customSuggestion)
-
-      expect(error.suggestion).toBe(customSuggestion)
-    })
-  })
-})
+import { FileOperationError } from '../errors'
 
 describe('FileOperationError', () => {
   describe('suggestion getter', () => {
@@ -46,25 +27,6 @@ describe('FileOperationError', () => {
       ['Failed to save image file', 'Check file system permissions and available disk space'],
     ])('derives the suggestion for "%s"', (message, suggestion) => {
       expect(new FileOperationError(message).suggestion).toBe(suggestion)
-    })
-  })
-})
-
-describe('SecurityError', () => {
-  describe('suggestion getter', () => {
-    it.each([
-      ['Null byte detected in file path', 'Ensure your request meets security requirements'],
-      ['Path traversal attempt detected', 'Use valid file paths within allowed directories only'],
-      [
-        'File path outside allowed directories',
-        'Use valid file paths within allowed directories only',
-      ],
-      [
-        'Unsupported file extension: .txt',
-        'Use supported file extensions: .jpg, .jpeg, .png, .webp, .gif, .bmp',
-      ],
-    ])('derives the suggestion for "%s"', (message, suggestion) => {
-      expect(new SecurityError(message).suggestion).toBe(suggestion)
     })
   })
 })

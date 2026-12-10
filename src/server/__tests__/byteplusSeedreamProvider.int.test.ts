@@ -1,217 +1,321 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import fs, { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { imageFixture } from '../../tests/helpers/imageFixtures.js'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { buildGeminiBody } from '../../api/gemini/geminiRequest.js'
+import { grayscalePngFixture, imageFixture } from '../../tests/helpers/imageFixtures.js'
 import {
   expectArray,
-  expectRecord,
-  firstContentText,
+  expectDefined,
+  expectString,
+  parseJsonObject,
+  parseToolPayload,
   readPath,
 } from '../../tests/helpers/inspect.js'
+import { createProductionImageProviderRegistry } from '../imageProviderRegistry.js'
 import { createMCPServer } from '../mcpServer.js'
 
 const PNG = imageFixture('png')
-const PROMPT = 'Keep "春日限定" exactly'
-
-interface Call {
-  path: string | undefined
-  authorization: string | undefined
-  apiKey: string | undefined
-  body: string
-  isMultipart: boolean
-}
-
+const REFERENCES = [PNG, imageFixture('png-alpha')]
 const PLATFORMS = [
-  {
-    provider: 'openai',
-    model: 'gpt-image-2.6-flare',
-    basePath: '/v1',
-    expectedPath: '/v1/images/generations',
-    authHeader: 'authorization',
-    authValue: 'Bearer test-key',
-  },
-  {
-    provider: 'gemini',
-    model: 'gemini-nano-banana-3',
-    basePath: '',
-    expectedPath: '/v1beta/models/gemini-nano-banana-3:generateContent',
-    authHeader: 'x-goog-api-key',
-    authValue: 'test-key',
-  },
-  {
-    provider: 'seedream',
-    model: 'dola-seedream-5-0-pro-260628',
-    basePath: '/api/v3',
-    expectedPath: '/api/v3/images/generations',
-    authHeader: 'authorization',
-    authValue: 'Bearer test-key',
-  },
+  { id: 'openai', model: 'gpt-image-2.6-flare', path: '/custom/v1' },
+  { id: 'gemini', model: 'gemini-nano-banana-3', path: '/custom' },
+  { id: 'seedream', model: 'dola-seedream-5-0-pro-260628', path: '/custom/api/v3' },
 ] as const
 
-describe('three-platform MCP matrix', () => {
-  const calls: Call[] = []
-  let response: unknown
-  let status: number
-  const upstream = createServer((request, reply) => {
-    const chunks: Buffer[] = []
-    request.on('data', (chunk: Buffer) => {
-      chunks.push(chunk)
-    })
-    request.on('end', () => {
-      const apiKey = request.headers['x-goog-api-key']
-      calls.push({
-        path: request.url,
-        authorization: request.headers.authorization,
-        apiKey: typeof apiKey === 'string' ? apiKey : undefined,
-        body: Buffer.concat(chunks).toString('utf8'),
-        isMultipart: (request.headers['content-type'] ?? '').includes('multipart/'),
-      })
-      reply.writeHead(status, { 'Content-Type': 'application/json' })
-      reply.end(JSON.stringify(response))
-    })
-  })
-  let endpoint: string
-  let outputDir: string
+type Platform = (typeof PLATFORMS)[number]
+interface Capture {
+  path: string | undefined
+  authorization: string | undefined
+  apiKey: string | string[] | undefined
+  contentType: string
+  bytes: Buffer
+}
 
-  function resultBody(provider: string): unknown {
-    if (provider === 'gemini') {
-      return {
-        candidates: [
-          {
-            content: {
-              parts: [{ inlineData: { data: PNG.toString('base64'), mimeType: 'image/png' } }],
-            },
-            finishReason: 'STOP',
-          },
-        ],
+function endpointFor(platform: Platform, edits: boolean): string {
+  if (platform.id === 'gemini') {
+    return `${platform.path}/v1beta/models/${platform.model}:generateContent`
+  }
+  const route = platform.id === 'openai' && edits ? 'edits' : 'generations'
+  return `${platform.path}/images/${route}`
+}
+
+async function checkImageRequest(
+  platform: Platform,
+  call: Capture,
+  prompt: string,
+  refs: readonly Buffer[]
+): Promise<void> {
+  expect(call.path).toBe(endpointFor(platform, refs.length > 0))
+  if (platform.id === 'openai' && refs.length > 0) {
+    const body = new Response(new Uint8Array(call.bytes), {
+      headers: { 'content-type': call.contentType },
+    })
+    const fields = await body.formData()
+    expect(fields.get('model')).toBe(platform.model)
+    expect(fields.get('prompt')).toBe(prompt)
+    const images = fields.getAll('image[]')
+    expect(images).toHaveLength(refs.length)
+    for (const [index, bytes] of refs.entries()) {
+      const image = images[index]
+      if (!(image instanceof File)) {
+        throw new Error('Expected a multipart image file')
+      }
+      expect(image.name).toBe(`input-${index + 1}.png`)
+      expect(Buffer.from(await image.arrayBuffer())).toEqual(bytes)
+    }
+    return
+  }
+  const body = parseJsonObject(call.bytes.toString('utf8'))
+  if (platform.id === 'gemini') {
+    const contents = expectArray(body['contents'], 'contents')
+    expect(readPath(contents[0], 'parts')).toEqual([
+      ...refs.map((bytes) => ({
+        inlineData: { data: bytes.toString('base64'), mimeType: 'image/png' },
+      })),
+      { text: prompt },
+    ])
+    return
+  }
+  expect(body['model']).toBe(platform.model)
+  expect(body['prompt']).toBe(prompt)
+  const inline = refs.map((bytes) => `data:image/png;base64,${bytes.toString('base64')}`)
+  expect(body['image']).toEqual(inline.length < 2 ? inline[0] : inline)
+}
+
+describe.each(PLATFORMS)('$id MCP loopback matrix', (platform) => {
+  const calls: Capture[] = []
+  let outputDir: string
+  let endpoint: string
+  let status: number
+  let image: Buffer
+  let imageMimeType: 'image/png' | 'image/jpeg'
+  const upstream = createServer(async (request, reply) => {
+    const chunks: Buffer[] = []
+    for await (const chunk of request) {
+      chunks.push(Buffer.from(chunk))
+    }
+    calls.push({
+      path: request.url,
+      authorization: request.headers.authorization,
+      apiKey: request.headers['x-goog-api-key'],
+      contentType: request.headers['content-type'] ?? '',
+      bytes: Buffer.concat(chunks),
+    })
+    const data = image.toString('base64')
+    let response: unknown = { data: [{ b64_json: data }] }
+    if (status !== 200) {
+      response = { error: { message: 'PRIVATE-UPSTREAM-BODY-MARKER' } }
+    } else if (platform.id === 'gemini') {
+      response = {
+        candidates: [{ content: { parts: [{ inlineData: { data, mimeType: imageMimeType } }] } }],
       }
     }
-    return { data: [{ b64_json: PNG.toString('base64') }] }
-  }
+    reply.writeHead(status, { 'Content-Type': 'application/json' })
+    reply.end(JSON.stringify(response))
+  })
 
   beforeEach(async () => {
     calls.length = 0
     status = 200
-    await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', resolve))
+    image = PNG
+    imageMimeType = 'image/png'
+    outputDir = await mkdtemp(join(tmpdir(), 'platform-matrix-'))
+    await new Promise<void>((done) => upstream.listen(0, '127.0.0.1', done))
     const address = upstream.address()
     if (!address || typeof address === 'string') {
-      throw new Error('No local HTTP address')
+      throw new Error('Missing loopback address')
     }
-    endpoint = `http://127.0.0.1:${address.port}`
-    outputDir = await mkdtemp(join(tmpdir(), 'platform-matrix-'))
+    endpoint = `http://127.0.0.1:${address.port}${platform.path}`
   })
 
   afterEach(async () => {
-    await new Promise<void>((resolve) => upstream.close(() => resolve()))
+    vi.restoreAllMocks()
+    await new Promise<void>((done) => upstream.close(() => done()))
     await rm(outputDir, { recursive: true, force: true })
   })
 
-  function configureEnv(provider: string, model: string, basePath: string): NodeJS.ProcessEnv {
-    const env: NodeJS.ProcessEnv = { ...process.env }
-    for (const key of Object.keys(env)) {
-      if (/^(IMAGE_|OPENAI_IMAGE_|GEMINI_THINKING_|SEEDREAM_OPTIMIZE_|SKIP_PROMPT_)/.test(key)) {
-        delete env[key]
-      }
-    }
-    Object.assign(env, {
-      IMAGE_PROVIDER: provider,
-      IMAGE_MODEL: model,
-      IMAGE_API_KEY: 'test-key',
-      IMAGE_API_BASE_URL: `${endpoint}${basePath}`,
-      IMAGE_OUTPUT_DIR: outputDir,
-    })
-    return env
+  function instance(): ReturnType<typeof createMCPServer> {
+    const registry = createProductionImageProviderRegistry()
+    return createMCPServer(
+      {},
+      registry.bind({
+        IMAGE_PROVIDER: platform.id,
+        IMAGE_MODEL: platform.model,
+        IMAGE_API_KEY: 'test-key',
+        IMAGE_API_BASE_URL: endpoint,
+        IMAGE_OUTPUT_DIR: outputDir,
+      }),
+      registry
+    )
   }
 
-  async function invoke(provider: string, model: string, basePath: string): Promise<unknown> {
-    response = resultBody(provider)
-    const previous = process.env
-    try {
-      process.env = configureEnv(provider, model, basePath)
-      return await createMCPServer().callTool('generate_image', { prompt: PROMPT })
-    } finally {
-      process.env = previous
-    }
-  }
-
-  it.each(PLATFORMS)(
-    'routes $provider to one image call with the bound model and no text call',
-    async (platform) => {
-      const result = expectRecord(
-        await invoke(platform.provider, platform.model, platform.basePath),
-        'tool result'
+  it.each([
+    [0, '  Create a poster with the exact title "春日限定".  '],
+    [
+      1,
+      '  Image 1 is the main poster. Replace its title with "春日限定". Preserve the layout and other text.  ',
+    ],
+    [
+      2,
+      '  Image 1 is the main poster. Replace only its title with "春日限定". Image 2 is a reference for the lettering and colours. Preserve the logo, background and other text.  ',
+    ],
+  ])(
+    'sends one image request with %i ordered references and saves the returned bytes',
+    async (count, prompt) => {
+      const refs = REFERENCES.slice(0, count)
+      const paths = await Promise.all(
+        refs.map(async (bytes, index) => {
+          const path = join(outputDir, `reference-${index + 1}.png`)
+          await writeFile(path, bytes)
+          return path
+        })
       )
-      expect(result['isError']).toBe(false)
+      const result = await instance().callTool('generate_image', {
+        prompt,
+        fileName: 'poster',
+        ...(paths.length > 0 && { inputImagePaths: paths }),
+      })
+      expect(result.isError).toBe(false)
       expect(calls).toHaveLength(1)
-      expect(calls[0]?.path).toBe(platform.expectedPath)
-      const header =
-        platform.authHeader === 'authorization' ? calls[0]?.authorization : calls[0]?.apiKey
-      expect(header).toBe(platform.authValue)
-      expect(calls[0]?.isMultipart).toBe(false)
-      const payload = expectRecord(JSON.parse(firstContentText(result)), 'payload')
-      const uri = readPath(payload, 'resource', 'uri')
-      expect(typeof uri).toBe('string')
-      expect(await readFile(fileURLToPath(String(uri)))).toEqual(PNG)
-      const metadata = expectRecord(readPath(payload, 'metadata'), 'metadata')
-      expect(metadata['provider']).toBe(platform.provider)
-      expect(metadata['model']).toBe(platform.model)
+      const call = expectDefined(calls[0], 'image request')
+      expect(call.authorization).toBe(platform.id === 'gemini' ? undefined : 'Bearer test-key')
+      expect(call.apiKey).toBe(platform.id === 'gemini' ? 'test-key' : undefined)
+      await checkImageRequest(platform, call, prompt, refs)
+      const payload = parseToolPayload(result)
+      expect(readPath(payload, 'metadata', 'provider')).toBe(platform.id)
+      expect(readPath(payload, 'metadata', 'model')).toBe(platform.model)
+      const uri = expectString(readPath(payload, 'resource', 'uri'), 'resource URI')
+      expect(await readFile(fileURLToPath(uri))).toEqual(PNG)
     }
   )
 
-  it('preserves the caller prompt verbatim on the wire for each platform', async () => {
-    for (const platform of PLATFORMS) {
-      calls.length = 0
-      await invoke(platform.provider, platform.model, platform.basePath)
-      expect(calls).toHaveLength(1)
-      const body = calls[0]?.body ?? ''
-      if (platform.provider === 'gemini') {
-        const parsed = JSON.parse(body)
-        const contents = expectArray(parsed['contents'], 'contents')
-        const first = expectRecord(contents[0], 'first content')
-        const parts = expectArray(first['parts'], 'parts')
-        expect(parts).toContainEqual({ text: PROMPT })
-      } else if (platform.provider === 'openai') {
-        expect(JSON.parse(body)['prompt']).toBe(PROMPT)
-      } else {
-        expect(String(JSON.parse(body)['prompt'])).toContain(PROMPT)
-      }
+  it('rejects legacy enhancement options before sending a request', async () => {
+    const server = instance()
+    for (const field of [
+      'purpose',
+      'category',
+      'blendImages',
+      'maintainCharacterConsistency',
+      'useWorldKnowledge',
+    ]) {
+      const result = await server.callTool('generate_image', { prompt: 'test', [field]: true })
+      expect(readPath(parseToolPayload(result), 'error', 'code')).toBe('INVALID_INPUT')
     }
+    expect(calls).toEqual([])
   })
 
-  it('reports a bounded upstream auth error without exposing the response body', async () => {
+  it('uses the listed JPEG format for the upstream request and the published file', async () => {
+    image = imageFixture('jpeg')
+    imageMimeType = 'image/jpeg'
+    const server = instance()
+    const schema = server.getToolsList().tools[0]?.inputSchema
+    expect(schema?.properties?.['outputFormat']).toMatchObject({ enum: ['png', 'jpeg'] })
+    const result = await server.callTool('generate_image', {
+      prompt: 'test',
+      fileName: 'poster.JPEG',
+      outputFormat: 'jpeg',
+    })
+    expect(result.isError).toBe(false)
+    const call = expectDefined(calls[0], 'JPEG request')
+    const body = parseJsonObject(call.bytes.toString('utf8'))
+    if (platform.id === 'gemini') {
+      expect(readPath(body, 'generationConfig', 'responseFormat', 'image', 'mimeType')).toBe(
+        'IMAGE_JPEG'
+      )
+    } else {
+      expect(body['output_format']).toBe('jpeg')
+    }
+    expect(readPath(parseToolPayload(result), 'resource')).toMatchObject({
+      mimeType: 'image/jpeg',
+      name: 'poster.jpeg',
+    })
+    expect(await readFile(join(outputDir, 'poster.jpeg'))).toEqual(image)
+  })
+
+  it('preserves a 4,000-code-point prompt and rejects 4,001 before HTTP', async () => {
+    const server = instance()
+    const prompt = ` ${'🖼'.repeat(3998)} `
+    const schema = server.getToolsList().tools[0]?.inputSchema
+    expect(schema?.properties?.['prompt']).toMatchObject({ maxLength: 4000 })
+    const success = await server.callTool('generate_image', { prompt })
+    expect(success.isError).toBe(false)
+    await checkImageRequest(platform, expectDefined(calls[0], 'image request'), prompt, [])
+    const failure = await server.callTool('generate_image', { prompt: `${prompt}🖼` })
+    expect(readPath(parseToolPayload(failure), 'error', 'code')).toBe('INVALID_INPUT')
+    expect(calls).toHaveLength(1)
+  })
+
+  it.runIf(platform.id === 'gemini')(
+    'enforces the exact UTF-8 inline body boundary',
+    async () => {
+      const server = instance()
+      const basePrompt = '🖼 春 "字"'
+      const placeholder = { data: '', mimeType: 'image/png' }
+      const params = { imageSize: '1K', thinkingLevel: 'MEDIUM' }
+      const envelope = JSON.stringify(
+        buildGeminiBody(basePrompt, params, [placeholder, placeholder])
+      )
+      const available = 19_999_999 - Buffer.byteLength(envelope)
+      const referenceBytes = Math.floor(available / 8) * 3
+      const first = join(outputDir, 'first.png')
+      const second = join(outputDir, 'second.png')
+      const padding = referenceBytes - grayscalePngFixture({ padding: 1 }).length + 1
+      const reference = grayscalePngFixture({ padding })
+      await Promise.all([writeFile(first, reference), writeFile(second, reference)])
+      const prompt = basePrompt + 'a'.repeat(available % 8)
+      const args = { prompt, inputImagePaths: [first, second], fileName: 'result' }
+      const result = await server.callTool('generate_image', args)
+      expect(result.isError, JSON.stringify(result)).toBe(false)
+      expect(calls[0]?.bytes.length).toBe(19_999_999)
+      for (const extra of ['b', 'bc']) {
+        const open = vi.spyOn(fs, 'open')
+        const rejection = await server.callTool('generate_image', {
+          ...args,
+          prompt: prompt + extra,
+        })
+        expect(readPath(parseToolPayload(rejection), 'error', 'code')).toBe('INPUT_LIMIT')
+        expect(open.mock.calls.map(([filePath]) => filePath)).toEqual([
+          await fs.realpath(first),
+          await fs.realpath(second),
+        ])
+        open.mockRestore()
+      }
+      expect(calls).toHaveLength(1)
+    },
+    15_000
+  )
+
+  it('rejects a complete PNG container with broken pixel data before publishing', async () => {
+    image = grayscalePngFixture({ compressed: Buffer.from([0x78, 0x9c]) })
+    const result = await instance().callTool('generate_image', { prompt: 'test' })
+    expect(readPath(parseToolPayload(result), 'error', 'code')).toBe('UPSTREAM_RESPONSE')
+    expect(calls).toHaveLength(1)
+    expect(await readdir(outputDir)).toEqual([])
+  })
+
+  it.skipIf(platform.id === 'openai')('handles grayscale tRNS in a transparent edit', async () => {
+    image = grayscalePngFixture({ transparency: [Buffer.from([0, 42])] })
+    const input = join(outputDir, 'gray.png')
+    await writeFile(input, image)
+    const result = await instance().callTool('generate_image', {
+      prompt: 'Preserve the transparent background.',
+      inputImagePaths: [input],
+      transparentBackground: true,
+      fileName: 'transparent.png',
+    })
+    expect(result.isError).toBe(false)
+    expect(calls).toHaveLength(1)
+    expect(await readFile(join(outputDir, 'transparent.png'))).toEqual(image)
+  })
+
+  it('returns a bounded auth error without exposing the upstream body', async () => {
     status = 401
-    response = { error: { message: 'PRIVATE-UPSTREAM-BODY-MARKER' } }
-    const result = expectRecord(await invoke('openai', 'gpt-image-2.6-flare', '/v1'), 'tool result')
-    expect(result['isError']).toBe(true)
+    const result = await instance().callTool('generate_image', { prompt: 'test' })
+    expect(readPath(parseToolPayload(result), 'error', 'code')).toBe('UPSTREAM_AUTH')
     expect(Buffer.byteLength(JSON.stringify(result), 'utf8')).toBeLessThanOrEqual(2048)
     expect(JSON.stringify(result)).not.toContain('PRIVATE-UPSTREAM-BODY-MARKER')
-  })
-
-  it('saves an edited reference in order for the bound platform', async () => {
-    const first = join(outputDir, 'first.png')
-    const second = join(outputDir, 'second.png')
-    await writeFile(first, PNG)
-    await writeFile(second, imageFixture('png-alpha'))
-    response = { data: [{ b64_json: PNG.toString('base64') }] }
-    const previous = process.env
-    try {
-      process.env = configureEnv('openai', 'gpt-image-2.6-flare', '/v1')
-      const result = expectRecord(
-        await createMCPServer().callTool('generate_image', {
-          prompt: 'Combine in order',
-          inputImagePaths: [first, second],
-        }),
-        'tool result'
-      )
-      expect(result['isError']).toBe(false)
-      expect(calls).toHaveLength(1)
-      expect(calls[0]?.path).toBe('/v1/images/edits')
-      expect(calls[0]?.isMultipart).toBe(true)
-    } finally {
-      process.env = previous
-    }
   })
 })

@@ -31,17 +31,11 @@ const FILTER_PATTERNS = [
   /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b/gi,
 ]
 
-/**
- * Sanitize a string by redacting sensitive information.
- * Exposed at module scope so non-Logger code paths (response builders,
- * error handlers) can sanitize before placing values into caller-visible
- * fields without instantiating a Logger.
- */
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-export function sanitizeText(input: string): string {
+function sanitizeText(input: string): string {
   let sanitized = input
 
   for (const pattern of SENSITIVE_PATTERNS) {

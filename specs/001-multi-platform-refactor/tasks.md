@@ -124,13 +124,28 @@ Phase 8 为串行收敛阶段，不参与故事并行；汇合点为 T042–T044
 - [X] T043 清除 T037 未完成的废弃库导出与无效配置：从 `src/index.ts` 移除 `createMCPServer`、`MCPServerImpl`、`MCPServerConfig` 的库级导出与已退休的 `skills` CLI 分支，从 `src/types/mcp.ts` 和 `src/server/mcpServer.ts` 移除未生效的 `defaultOutputDir`，并删除 `src/__tests__/index.test.ts` 中对应的旧分支断言，保留 CLI 入口、惰性加载与真实 stdio 回归 per FR-011 (partial)
 - [X] T044 从 `package.json` 的 `keywords` 移除已废弃的 `prompt-enhancement` 关键字，核对 `README.md` 与 `server.json` 无同类残留 per FR-011 (partial)
 
+## Phase 9: Convergence
+
+- [X] T045 CRITICAL — 将 `src/server/mcpServer.ts` 的上游状态、输出预检、文件发布失败和未知异常统一交给 `src/server/errorHandler.ts` 及 `src/business/responseBuilder.ts` 的有界错误路径。保留鉴权、限流、响应、输入与 `FILE_WRITE_FAILED` 分类及 MCP 取消语义。用实际暂存或重命名失败与长异常测试验证错误返回不超过 2 KiB 且不含原始错误或提示词 per Constitution IV / FR-009 / FR-010 / SC-003 / T006 / T018 (contradicts)
+- [X] T046 CRITICAL — 在 `src/api/gemini/geminiImageResponse.ts` 与 `src/api/gemini/geminiClient.ts` 选取唯一有效的内联图像，复用严格 Base64、解码前长度和声明 MIME 校验。覆盖无图、多图、畸形编码、超限、声明类型与实际内容冲突及无文件发布 per Constitution IV / US2/AC3 / T005 / T026 (contradicts)
+- [X] T047 CRITICAL — 在 `src/server/mcpServer.ts` 与适配器契约中将可从选项及描述符确定的校验移到准入和读图前，执行模型单文件与请求总量上限。在 Gemini 模块复用真实请求构造器计算完整 UTF-8 JSON 信封及逐图 Base64 长度，并验证临界值在分配或发送前得到处理 per Constitution IV / FR-008 / US2/AC2 / T020 / T021 (contradicts)
+- [X] T048 CRITICAL — 将请求截止信号传入 `src/business/fileManager.ts` 的参考图预检及读图，在逐图和分块读取间检查取消或超时。复核预检选定的 MIME、文件身份、实际长度和 EOF，拒绝短读或格式变化，验证句柄关闭、租约归还及无未完成输出 per Constitution IV / FR-010 / US2/AC3 / T019 / T021 (contradicts)
+- [X] T049 CRITICAL — 由已注册的平台定义提供原生环境变量归属，保留生产实例对其他平台变量的前置拒绝。集中 `src/server/mcpServer.ts` 与 `src/business/inputValidator.ts` 重复的公开选项及格式规则，统一 Seedream 像素约束和 Gemini 思考值映射，复用已有共享字节上限 per Constitution I / FR-005 / T009 / T013 (contradicts)
+- [X] T050 CRITICAL — 清理 `src/business/fileManager.ts` 与 `src/api/inputImages.ts` 中仅旧测试调用的 `readInputImage`、`saveImage`、`validateInputImages` 和关联平台限制。将有效的格式、大小及保存回归移到生产预检、读取和发布入口，保留迁移拒绝回归 per Constitution III / FR-011 / SC-005 / T019 / T020 / T039 (contradicts)
+- [X] T051 CRITICAL — 恢复 `src/tests/measureImageMcp.mjs` 的双版本基准复现能力，分别传入基线旧配置与候选显式模型，生成八张可解码的 2 MiB 参考图并记录其哈希，从候选准入路径观测实际排队时间。使用计划规定的 Node 22.23.4 同条件重跑阈值，保存原始样本、成功数、等候、耗时和结论 per Constitution IV / SC-004 / T021 / T022 / T040 (contradicts)
+- [X] T052 CRITICAL — 在 `README.md` 的 Skill 流程补充可调用的局部编辑示例，明确主图、风格参考图和需保留的细节。在 `docs/providers/openai.md`、`docs/providers/gemini.md`、`docs/providers/seedream.md` 加入使用各自配置的最小调用，核对允许选项和省略行为 per Constitution V / FR-012 / US3/AC3 / T029 / T032–T036 (contradicts)
+- [X] T053 在 `src/api/seedream/capabilities.ts` 与 `src/api/seedream/seedreamImageClient.ts` 检查精确像素与显式比例是否一致，提前拒绝可从操作、参考图数量或扩展名判断的透明编辑冲突。读取后将无 alpha 的 PNG 分类为输入错误，验证失败时上游零调用 per FR-007 / US4/AC6 / T027 (partial)
+- [X] T054 在 `src/server/mcpServer.ts` 及平台结果归一化边界应用绑定操作的 `responseMimeTypes`，对显式 PNG/JPEG 及透明编辑落实实际上游输出契约。验证 JPEG-only 模型、显式格式冲突与透明输出，有误时不发布文件 per FR-007 / US4/AC6 / T025–T028 (partial)
+- [X] T055 扩展 `src/server/__tests__/byteplusSeedreamProvider.int.test.ts` 与 `src/__tests__/openaiStdio.test.ts` 的回环验收，让三个发布平台各覆盖文生图、单图及有序多图编辑。验证自定义端点、凭证、模型、文案、参考分工、单次图像请求、零文字请求、保存文件和旧增强参数零请求拒绝 per SC-006 / US4/AC1 / US4/AC2 / US4/AC7 / T024 (partial)
+- [X] T056 在 `src/tests/helpers/urlImageProvider.ts` 与 `src/server/__tests__/providerAdapter.int.test.ts` 验证测试平台原生默认、覆盖和错误配置。限制下载为明确授权的同源 HTTP 地址，验证图像请求与下载的凭证隔离，并覆盖不支持选项、超限、畸形下载及无输出 per SC-002 / US3/AC1 / T031 / T035 (partial)
+
 ## Phase 10: Convergence
 
-- [ ] T057 CRITICAL — 移除 `src/server/errorHandler.ts` 和 `src/business/responseBuilder.ts` 中仅旧测试调用的 `handleError`、`wrapWithResultType` 和 `buildErrorResponse`，以及 `src/utils/errors.ts`、`src/types/mcp.ts`、`src/utils/security.ts`、`src/utils/mimeUtils.ts` 中对应的废弃 Gemini 错误与模型常量、旧路径白名单及 MIME 归一化回退。清理专属测试，保留现行的有界错误、文件名清理、参考图和迁移拒绝回归 per Constitution III / FR-011 / SC-005 / T045 / T050 (contradicts)
-- [ ] T058 CRITICAL — 让 `src/api/openai/capabilities.ts` 与 `src/api/openai/openaiImageClient.ts` 共用原生质量枚举，让 Seedream 请求使用其能力配置绑定的优化默认值，并在 `src/utils/mimeUtils.ts`、`src/business/inputValidator.ts` 和 `src/business/fileManager.ts` 共用公开输出格式、MIME 与扩展名映射。验证列工具、校验、上游参数和落盘格式一致 per Constitution I / FR-005 / T013 / T049 (contradicts)
-- [ ] T059 CRITICAL — 在 `src/utils/mimeUtils.ts` 和 `src/api/imageTransport.ts` 为 PNG 增加有界的图像数据完整性校验，拒绝容器外观完整但像素数据无法解码的响应。覆盖不完整压缩数据、合法 PNG、资源上限和回环请求失败时无文件发布，并按计划复核图像处理性能 per FR-008 / FR-010 / US2/AC3 / T005 / T018 (contradicts)
-- [ ] T060 HIGH — 在 `src/api/gemini/geminiRequest.ts` 及相关预检路径落实小于 20,000,000 字节的完整 UTF-8 JSON 上限。回归 19,999,999、20,000,000 和 20,000,001 字节，验证后两者在读图、编码和上游调用前拒绝 per FR-008 / US2/AC2 / T026 / T047 (partial)
-- [ ] T061 HIGH — 在 `src/utils/mimeUtils.ts` 统一判定 PNG 的透明信息，覆盖合法的灰度 `tRNS` 及无效透明块。验证带灰度透明信息的输入和输出按 Seedream、Gemini 的文档处理，有冲突时仍拒绝 per FR-007 / US4/AC6 / T053 / T054 (partial)
-- [ ] T062 HIGH — 统一 `src/business/inputValidator.ts` 的 `tools/list` 和运行校验对提示词字符数的度量。覆盖包含非 BMP 字符的 4,000 和 4,001 字符边界，验证允许的提示词逐字传到上游 per FR-005 / FR-013 / US4/AC1 / T013 (partial)
-- [ ] T063 HIGH — 在 `src/business/fileManager.ts` 和 `src/server/errorHandler.ts` 保留参考图错误的安全原因、序号及具体改法。覆盖错误扩展名、MIME 不匹配、预检后文件变化，验证零上游请求、有界 MCP 错误及路径和底层异常不进入结果 per FR-010 / US2/AC2 / T018 / T019 / T045 (partial)
-- [ ] T064 LOW — 在 `src/business/fileManager.ts` 和 `src/server/mcpServer.ts` 复用原子发布前已校验的成功结果及耗时。验证 `processingTime` 包含排队及暂存并在提交前固定，提交失败仍返回分类错误 per US2/AC1 / T006 / T007 / T021 (partial)
+- [X] T057 CRITICAL — 移除 `src/server/errorHandler.ts` 和 `src/business/responseBuilder.ts` 中仅旧测试调用的 `handleError`、`wrapWithResultType` 和 `buildErrorResponse`，以及 `src/utils/errors.ts`、`src/types/mcp.ts`、`src/utils/security.ts`、`src/utils/mimeUtils.ts` 中对应的废弃 Gemini 错误与模型常量、旧路径白名单及 MIME 归一化回退。清理专属测试，保留现行的有界错误、文件名清理、参考图和迁移拒绝回归 per Constitution III / FR-011 / SC-005 / T045 / T050 (contradicts)
+- [X] T058 CRITICAL — 让 `src/api/openai/capabilities.ts` 与 `src/api/openai/openaiImageClient.ts` 共用原生质量枚举，让 Seedream 请求使用其能力配置绑定的优化默认值，并在 `src/utils/mimeUtils.ts`、`src/business/inputValidator.ts` 和 `src/business/fileManager.ts` 共用公开输出格式、MIME 与扩展名映射。验证列工具、校验、上游参数和落盘格式一致 per Constitution I / FR-005 / T013 / T049 (contradicts)
+- [X] T059 CRITICAL — 在 `src/utils/mimeUtils.ts` 和 `src/api/imageTransport.ts` 为 PNG 增加有界的图像数据完整性校验，拒绝容器外观完整但像素数据无法解码的响应。覆盖不完整压缩数据、合法 PNG、资源上限和回环请求失败时无文件发布，并按计划复核图像处理性能 per FR-008 / FR-010 / US2/AC3 / T005 / T018 (contradicts)
+- [X] T060 HIGH — 在 `src/api/gemini/geminiRequest.ts` 及相关预检路径落实小于 20,000,000 字节的完整 UTF-8 JSON 上限。回归 19,999,999、20,000,000 和 20,000,001 字节，验证后两者在读图、编码和上游调用前拒绝 per FR-008 / US2/AC2 / T026 / T047 (partial)
+- [X] T061 HIGH — 在 `src/utils/mimeUtils.ts` 统一判定 PNG 的透明信息，覆盖合法的灰度 `tRNS` 及无效透明块。验证带灰度透明信息的输入和输出按 Seedream、Gemini 的文档处理，有冲突时仍拒绝 per FR-007 / US4/AC6 / T053 / T054 (partial)
+- [X] T062 HIGH — 统一 `src/business/inputValidator.ts` 的 `tools/list` 和运行校验对提示词字符数的度量。覆盖包含非 BMP 字符的 4,000 和 4,001 字符边界，验证允许的提示词逐字传到上游 per FR-005 / FR-013 / US4/AC1 / T013 (partial)
+- [X] T063 HIGH — 在 `src/business/fileManager.ts` 和 `src/server/errorHandler.ts` 保留参考图错误的安全原因、序号及具体改法。覆盖错误扩展名、MIME 不匹配、预检后文件变化，验证零上游请求、有界 MCP 错误及路径和底层异常不进入结果 per FR-010 / US2/AC2 / T018 / T019 / T045 (partial)
+- [X] T064 LOW — 在 `src/business/fileManager.ts` 和 `src/server/mcpServer.ts` 复用原子发布前已校验的成功结果及耗时。验证 `processingTime` 包含排队及暂存并在提交前固定，提交失败仍返回分类错误 per US2/AC1 / T006 / T007 / T021 (partial)

@@ -1,5 +1,6 @@
-import { validateGenerateImageRequest } from '../../business/inputValidator.js'
+import { PIXEL_SIZE_PATTERN, validateGenerateImageRequest } from '../../business/inputValidator.js'
 import type { InstanceConfig, NormalizedImage } from '../../types/image.js'
+import type { GenerateImageRequest } from '../../types/mcp.js'
 import type { Result } from '../../types/result.js'
 import { Err, Ok } from '../../types/result.js'
 import { ConfigError, PublicImageError } from '../../utils/errors.js'
@@ -14,7 +15,6 @@ const OPTIMIZE_MODES = ['standard', 'fast'] as const
 const STANDARD_ONLY = ['standard'] as const
 const JPEG_ONLY = ['jpeg'] as const
 const JPEG_MIME_ONLY = ['image/jpeg'] as const
-const PIXEL_SIZE = /^[1-9][0-9]*x[1-9][0-9]*$/u
 const MIN_PIXELS = 921_600
 const MAX_PIXELS = 4_624_220
 
@@ -34,13 +34,14 @@ function seedreamCapabilities(options: SeedreamCapabilityOptions): ModelCapabili
     aspectRatios: options.aspectRatios,
     outputFormats: options.outputFormats,
     responseMimeTypes: options.responseMimeTypes,
-    transparentBackground: true,
+    transparentBackground: false,
     googleSearch: false,
   }
   return {
     generate: imageOptions,
     edit: {
       ...imageOptions,
+      transparentBackground: options.outputFormats.includes('png'),
       maxReferences: 10,
       referenceMimeTypes: ['image/png', 'image/jpeg'],
     },
@@ -91,15 +92,50 @@ const capabilities40 = seedreamCapabilities({
 })
 
 function validatePixelSize(size: string): boolean {
-  if (!PIXEL_SIZE.test(size)) {
-    return false
-  }
   const [width, height] = size.split('x').map(Number)
   if (!width || !height) {
     return false
   }
   const ratio = Math.max(width, height) / Math.min(width, height)
   return width * height >= MIN_PIXELS && width * height <= MAX_PIXELS && ratio <= 16
+}
+
+function pixelRatioMatches(size: string, ratio: string): boolean {
+  const [width = 0, height = 0] = size.split('x').map(Number)
+  const [across = 0, down = 0] = ratio.split(':').map(Number)
+  return width * down === height * across
+}
+
+function seedreamOptionsError(
+  request: GenerateImageRequest,
+  pixelSize: string | undefined,
+  references: ImageJobPreflight['references']
+): PublicImageError | undefined {
+  if (pixelSize && !validatePixelSize(pixelSize)) {
+    return new PublicImageError(
+      'INVALID_INPUT',
+      'The requested pixel size is outside the model limits.',
+      'Use 1K, 1.5K, 2K, or a supported pixel size.'
+    )
+  }
+  if (pixelSize && request.aspectRatio && !pixelRatioMatches(pixelSize, request.aspectRatio)) {
+    return new PublicImageError(
+      'INVALID_INPUT',
+      'The exact pixel dimensions conflict with aspectRatio.',
+      'Use matching dimensions and ratio, or omit aspectRatio.'
+    )
+  }
+  if (
+    request.transparentBackground &&
+    (references.length !== 1 || references[0]?.mimeType !== 'image/png')
+  ) {
+    return new PublicImageError(
+      'INVALID_INPUT',
+      'Transparent Seedream editing requires one PNG reference.',
+      'Provide a single PNG with an alpha channel.'
+    )
+  }
+  return undefined
 }
 
 function classifySeedreamError(error: unknown): Error {
@@ -171,7 +207,7 @@ export const seedreamImageProvider: ImageProvider = {
     }
     if (
       validated.data.operation !== input.operation ||
-      (validated.data.request.inputImagePaths?.length ?? 0) !== input.referenceByteLengths.length
+      (validated.data.request.inputImagePaths?.length ?? 0) !== input.references.length
     ) {
       return Err(
         new PublicImageError(
@@ -182,24 +218,19 @@ export const seedreamImageProvider: ImageProvider = {
       )
     }
     const request = validated.data.request
-    if (
-      request.imageSize &&
-      PIXEL_SIZE.test(request.imageSize) &&
-      !validatePixelSize(request.imageSize)
-    ) {
-      return Err(
-        new PublicImageError(
-          'INVALID_INPUT',
-          'The requested pixel size is outside the model limits.',
-          'Use 1K, 1.5K, 2K, or a supported pixel size.'
-        )
-      )
+    const pixelSize =
+      request.imageSize && PIXEL_SIZE_PATTERN.test(request.imageSize)
+        ? request.imageSize
+        : undefined
+    const optionsError = seedreamOptionsError(request, pixelSize, input.references)
+    if (optionsError) {
+      return Err(optionsError)
     }
     return Ok({
       model: config.model,
       optimizePromptMode: config.nativeOptions['optimizePromptMode'],
       ...(request.imageSize && { size: request.imageSize }),
-      ...(request.aspectRatio && { aspectRatio: request.aspectRatio }),
+      ...(!pixelSize && request.aspectRatio && { aspectRatio: request.aspectRatio }),
       ...(request.outputFormat && { outputFormat: request.outputFormat }),
       ...(request.transparentBackground && { transparentBackground: true }),
     })

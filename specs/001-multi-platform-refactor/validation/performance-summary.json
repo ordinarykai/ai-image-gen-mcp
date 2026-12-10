@@ -2,23 +2,35 @@
   "date": "2026-12-10",
   "node": "v22.23.4",
   "baseline": "acdacd4",
-  "candidate": "working tree (multi-platform refactor)",
-  "samples": 3,
+  "candidate": "working tree (Phase 9 Convergence)",
+  "samplesPerWorkload": 10,
+  "coldStartsPerVersion": 20,
   "thresholds": {
-    "singlePeakRSS": "<= 1.0",
-    "concurrentPeakRSS": "<= 0.8",
-    "coldStart": "<= 1.1"
+    "singlePeakRss": 1,
+    "concurrentPeakRss": 0.8,
+    "coldStart": 1.1
   },
   "measured": {
-    "singlePeakRSS": 0.4161273054649861,
-    "concurrentPeakRSS": 0.22723523496378653,
-    "coldStart": 0.6714801444043321
+    "singlePeakRss": 0.6149860922525278,
+    "concurrentPeakRss": 0.44829932355306146,
+    "coldStart": 1.0240844762078978
   },
-  "allRequestsSucceeded": true,
-  "fixtureHash": "451e0ca010c16f83",
+  "success": {
+    "baseline": 50,
+    "candidate": 50
+  },
   "queueWaitAvailable": {
     "baseline": false,
-    "candidate": false
+    "candidate": true
   },
+  "candidateConcurrentQueue": {
+    "queuedCalls": 20,
+    "maxWaitMs": 480.0478
+  },
+  "initialBatchedRun": {
+    "coldStartRatio": 1.1628162704182239,
+    "verdict": "FAIL"
+  },
+  "rawSamples": "performance-comparison.json",
   "verdict": "PASS"
 }

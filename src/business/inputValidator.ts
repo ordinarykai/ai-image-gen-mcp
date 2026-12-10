@@ -1,11 +1,16 @@
-import { isAbsolute } from 'node:path'
+import { extname, isAbsolute } from 'node:path'
 import type { ListToolsResult } from '@modelcontextprotocol/sdk/types.js'
 import type { ModelCapabilities } from '../api/imageClient.js'
 import type { GenerateImageRequest } from '../types/mcp.js'
 import type { Result } from '../types/result.js'
 import { Err, Ok } from '../types/result.js'
 import { InputValidationError, PublicImageError } from '../utils/errors.js'
-import { resolvePreferredOutputFormat } from '../utils/mimeUtils.js'
+import {
+  getMimeTypeForOutputFormat,
+  getMimeTypeFromExtension,
+  isImageOutputFormat,
+  resolvePreferredOutputFormat,
+} from '../utils/mimeUtils.js'
 import { SecurityManager } from '../utils/security.js'
 
 const PROMPT_MIN_LENGTH = 1
@@ -20,13 +25,18 @@ export function validatePrompt(prompt: unknown): Result<string, InputValidationE
       )
     )
   }
-  if (prompt.length < PROMPT_MIN_LENGTH || prompt.length > PROMPT_MAX_LENGTH) {
+  // JSON Schema counts Unicode code points. Preserve the original string for the provider.
+  let length = 0
+  for (const _ of prompt) {
+    length += 1
+  }
+  if (length < PROMPT_MIN_LENGTH || length > PROMPT_MAX_LENGTH) {
     return Err(
       new InputValidationError(
-        `Prompt must be between ${PROMPT_MIN_LENGTH} and ${PROMPT_MAX_LENGTH} characters. Current length: ${prompt.length}`,
-        prompt.length === 0
+        `Prompt must be between ${PROMPT_MIN_LENGTH} and ${PROMPT_MAX_LENGTH} characters. Current length: ${length}`,
+        length === 0
           ? 'Please provide a descriptive prompt for image generation.'
-          : `Please shorten your prompt by ${prompt.length - PROMPT_MAX_LENGTH} characters.`
+          : `Please shorten your prompt by ${length - PROMPT_MAX_LENGTH} characters.`
       )
     )
   }
@@ -65,7 +75,7 @@ interface ValidatedImageRequest {
 }
 
 const MAX_REFERENCE_PATH_BYTES = 4096
-const PIXEL_SIZE_PATTERN = /^[1-9][0-9]*x[1-9][0-9]*$/u
+export const PIXEL_SIZE_PATTERN = /^[1-9][0-9]*x[1-9][0-9]*$/u
 const ENHANCEMENT_MIGRATION = 'Describe the desired result and reference roles in prompt.'
 const FIELD_MIGRATIONS = new Map([
   ['model', 'Set IMAGE_MODEL in the deployment and restart the MCP server.'],
@@ -170,18 +180,18 @@ function validateOperationOptions(
   const imageSize = readOptionalString(input, 'imageSize')
   const aspectRatio = readOptionalString(input, 'aspectRatio')
   const outputFormat = input['outputFormat']
-  const fileFormat = resolvePreferredOutputFormat(fileName)
-  if (outputFormat !== undefined && outputFormat !== 'png' && outputFormat !== 'jpeg') {
+  if (outputFormat !== undefined && !isImageOutputFormat(outputFormat)) {
     throw new PublicImageError('INVALID_INPUT', 'Invalid outputFormat.', 'Use png or jpeg.')
   }
-  if (fileFormat && outputFormat && fileFormat !== outputFormat) {
+  const fileMime = fileName && getMimeTypeFromExtension(extname(fileName))
+  if (fileMime && outputFormat && fileMime !== getMimeTypeForOutputFormat(outputFormat)) {
     throw new PublicImageError(
       'INVALID_INPUT',
       'outputFormat conflicts with the fileName extension.',
       'Use the same format for outputFormat and the fileName extension.'
     )
   }
-  const format = outputFormat ?? fileFormat
+  const format = outputFormat ?? resolvePreferredOutputFormat(fileName)
   const unsupportedOptions = [
     imageSize !== undefined &&
       !rules.imageSizes.includes(imageSize) &&

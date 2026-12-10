@@ -28,6 +28,14 @@ IMAGE_MODEL_PROFILE=gpt-image-2.6-flare
 
 省略 `IMAGE_API_BASE_URL` 时使用 `https://api.openai.com/v1`。自定义值需包含 `/v1` 或网关等效前缀；服务追加 `/images/generations`（文生图）或 `/images/edits`（编辑），凭证以 `Authorization: Bearer …` 发送，禁止重定向与重试。
 
+## 最小调用
+
+使用上面的 `gpt-image-2.6-flare` 配置启动实例后，向 `generate_image` 传入以下参数。省略质量环境变量时发送 `auto`，省略尺寸、比例及格式时生成 1024 × 1024 的 PNG。
+
+```json
+{"prompt":"木桌上的绿色陶瓷咖啡杯"}
+```
+
 ## 原生质量
 
 `OPENAI_IMAGE_QUALITY` 取 `auto`、`low`、`medium`、`high`、`xhigh`、`max`，默认 `auto` 并显式发送给上游。省略变量使用默认，设置为不支持的值会在本地启动失败。旧 `IMAGE_QUALITY` 与调用中的 `quality` 已废弃。

@@ -1,58 +1,33 @@
 import * as path from 'node:path'
-import { crc32 } from 'node:zlib'
+import { crc32, Inflate, inflateSync } from 'node:zlib'
 import type { ImageMimeType } from '../types/image.js'
 import type { ImageOutputFormat } from '../types/mcp.js'
-import { Logger } from './logger.js'
 
-const logger = new Logger()
-
-const MIME_TO_EXTENSION: ReadonlyMap<string, string> = new Map([
-  ['image/jpeg', '.jpg'],
-  ['image/png', '.png'],
-  ['image/webp', '.webp'],
-  ['image/gif', '.gif'],
-  ['image/bmp', '.bmp'],
-])
-
-const EXTENSION_TO_MIME: ReadonlyMap<string, string> = new Map([
-  ['.jpg', 'image/jpeg'],
-  ['.jpeg', 'image/jpeg'],
-  ['.png', 'image/png'],
-  ['.webp', 'image/webp'],
-  ['.gif', 'image/gif'],
-  ['.bmp', 'image/bmp'],
-])
-
-export const DEFAULT_MIME_TYPE = 'image/png'
-const DEFAULT_EXTENSION = '.png'
+const OUTPUT_MIME_TYPES = { png: 'image/png', jpeg: 'image/jpeg' } as const
+const IMAGE_EXTENSIONS: Record<ImageMimeType, readonly [string, ...string[]]> = {
+  [OUTPUT_MIME_TYPES.jpeg]: ['.jpg', '.jpeg'],
+  [OUTPUT_MIME_TYPES.png]: ['.png'],
+  'image/webp': ['.webp'],
+}
+export const IMAGE_MIME_TYPES: readonly ImageMimeType[] = [
+  ...Object.values(OUTPUT_MIME_TYPES),
+  'image/webp',
+]
+export const SUPPORTED_EXTENSIONS: readonly string[] = Object.values(IMAGE_EXTENSIONS).flat()
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 const JPEG_SIGNATURE = Buffer.from([0xff, 0xd8, 0xff])
 
-export const SUPPORTED_EXTENSIONS: readonly string[] = [...EXTENSION_TO_MIME.keys()]
-
-export function getExtensionFromMimeType(mimeType: string): string {
-  const extension = MIME_TO_EXTENSION.get(mimeType)
-  if (extension) {
-    return extension
-  }
-
-  logger.warn('mimeUtils', `Unknown MIME type encountered, falling back to ${DEFAULT_EXTENSION}`, {
-    mimeType,
-  })
-  return DEFAULT_EXTENSION
+export function getExtensionFromMimeType(mimeType: ImageMimeType): string {
+  return IMAGE_EXTENSIONS[mimeType][0]
 }
 
-export function getMimeTypeFromExtension(ext: string): string {
+export function getMimeTypeFromExtension(ext: string): ImageMimeType | undefined {
   const normalized = ext.toLowerCase()
-  return EXTENSION_TO_MIME.get(normalized) ?? DEFAULT_MIME_TYPE
+  return IMAGE_MIME_TYPES.find((mimeType) => IMAGE_EXTENSIONS[mimeType].includes(normalized))
 }
 
-export function normalizeMimeType(mimeType: string): string {
-  if (MIME_TO_EXTENSION.has(mimeType)) {
-    return mimeType
-  }
-  logger.warn('mimeUtils', `Unknown MIME type, normalizing to ${DEFAULT_MIME_TYPE}`, { mimeType })
-  return DEFAULT_MIME_TYPE
+export function isImageOutputFormat(value: unknown): value is ImageOutputFormat {
+  return typeof value === 'string' && Object.hasOwn(OUTPUT_MIME_TYPES, value)
 }
 
 export function resolvePreferredOutputFormat(fileName?: string): ImageOutputFormat | undefined {
@@ -60,18 +35,14 @@ export function resolvePreferredOutputFormat(fileName?: string): ImageOutputForm
     return undefined
   }
 
-  const extension = path.extname(fileName).toLowerCase()
-  if (extension === '.png') {
-    return 'png'
-  }
-  if (extension === '.jpg' || extension === '.jpeg') {
-    return 'jpeg'
-  }
-  return undefined
+  const mimeType = getMimeTypeFromExtension(path.extname(fileName))
+  return Object.keys(OUTPUT_MIME_TYPES)
+    .filter(isImageOutputFormat)
+    .find((format) => OUTPUT_MIME_TYPES[format] === mimeType)
 }
 
 export function getMimeTypeForOutputFormat(format: ImageOutputFormat): 'image/png' | 'image/jpeg' {
-  return format === 'jpeg' ? 'image/jpeg' : 'image/png'
+  return OUTPUT_MIME_TYPES[format]
 }
 
 export function matchesImageDataMimeType(
@@ -91,10 +62,9 @@ export function matchesImageDataMimeType(
  * - A recognized mismatched extension is replaced with the actual canonical extension.
  * - Missing or unrecognized extensions are completed without discarding the caller's basename.
  */
-export function reconcileFileNameExtension(fileName: string, mimeType: string): string {
+export function reconcileFileNameExtension(fileName: string, mimeType: ImageMimeType): string {
   const originalExtension = path.extname(fileName)
-  const normalizedExtension = originalExtension.toLowerCase()
-  const extensionMimeType = EXTENSION_TO_MIME.get(normalizedExtension)
+  const extensionMimeType = getMimeTypeFromExtension(originalExtension)
   if (extensionMimeType === mimeType) {
     return fileName
   }
@@ -129,50 +99,266 @@ function readPngChunk(bytes: Buffer, offset: number): ImageChunk | undefined {
   return { name, data: bytes.subarray(start, end), next: end + 4 }
 }
 
-function isCompletePng(bytes: Buffer): boolean {
-  const header = readPngChunk(bytes, PNG_SIGNATURE.length)
-  if (header?.name !== 'IHDR' || !isPngHeader(header.data)) {
-    return false
-  }
-  let imageBytes = 0
-  let previous = 'IHDR'
-  for (let offset = header.next; offset < bytes.length; ) {
-    const chunk = readPngChunk(bytes, offset)
-    if (!chunk || chunk.name === 'IHDR') {
-      return false
-    }
-    if (chunk.name === 'IEND') {
-      return chunk.data.length === 0 && imageBytes > 0 && chunk.next === bytes.length
-    }
-    if (chunk.name === 'IDAT') {
-      if (imageBytes && previous !== 'IDAT') {
-        return false
-      }
-      imageBytes += chunk.data.length
-    }
-    previous = chunk.name
-    offset = chunk.next
-  }
-  return false
+const PNG_MAX_DIMENSION = 0x7fffffff
+// Enough for a 4096 × 4096 RGBA16 image, including its filter bytes.
+const MAX_PNG_SCANLINE_BYTES = 128 * 1024 * 1024 + 8 * 1024
+const PNG_COLOR_TYPES: ReadonlyMap<number, { channels: number; depths: readonly number[] }> =
+  new Map([
+    [0, { channels: 1, depths: [1, 2, 4, 8, 16] }],
+    [2, { channels: 3, depths: [8, 16] }],
+    [3, { channels: 1, depths: [1, 2, 4, 8] }],
+    [4, { channels: 2, depths: [8, 16] }],
+    [6, { channels: 4, depths: [8, 16] }],
+  ])
+
+interface PngHeader {
+  width: number
+  height: number
+  depth: number
+  colorType: number
+  bitsPerPixel: number
+  interlaced: boolean
 }
 
-function isPngHeader(header: Buffer): boolean {
-  if (header.length !== 13 || header.readUInt32BE(0) === 0 || header.readUInt32BE(4) === 0) {
+function parsePngHeader(bytes: Buffer): PngHeader | undefined {
+  if (bytes.length !== 13 || bytes[10] !== 0 || bytes[11] !== 0) {
+    return undefined
+  }
+  const width = bytes.readUInt32BE(0)
+  const height = bytes.readUInt32BE(4)
+  const depth = bytes.readUInt8(8)
+  const colorType = bytes.readUInt8(9)
+  const interlace = bytes.readUInt8(12)
+  const color = PNG_COLOR_TYPES.get(colorType)
+  if (
+    !width ||
+    !height ||
+    width > PNG_MAX_DIMENSION ||
+    height > PNG_MAX_DIMENSION ||
+    !color?.depths.includes(depth) ||
+    interlace > 1
+  ) {
+    return undefined
+  }
+  return {
+    width,
+    height,
+    depth,
+    colorType,
+    bitsPerPixel: depth * color.channels,
+    interlaced: interlace === 1,
+  }
+}
+
+interface PngData {
+  firstOffset: number
+  firstChunk: Buffer
+  byteLength: number
+}
+
+interface PngChunks {
+  imageData?: PngData
+  paletteEntries: number
+  hasTransparencyChunk: boolean
+  previous: string
+}
+
+function validPngTransparency(data: Buffer, header: PngHeader, paletteEntries: number): boolean {
+  if (header.colorType === 3) {
+    return data.length > 0 && data.length <= paletteEntries
+  }
+  const samples = header.colorType === 0 ? 1 : 3
+  if ((header.colorType !== 0 && header.colorType !== 2) || data.length !== samples * 2) {
     return false
   }
-  const depths = new Map([
-    [0, [1, 2, 4, 8, 16]],
-    [2, [8, 16]],
-    [3, [1, 2, 4, 8]],
-    [4, [8, 16]],
-    [6, [8, 16]],
-  ])
-  return (
-    (depths.get(header.readUInt8(9))?.includes(header.readUInt8(8)) ?? false) &&
-    header[10] === 0 &&
-    header[11] === 0 &&
-    (header[12] === 0 || header[12] === 1)
-  )
+  for (let offset = 0; offset < data.length; offset += 2) {
+    if (data.readUInt16BE(offset) >= 2 ** header.depth) {
+      return false
+    }
+  }
+  return true
+}
+
+function acceptPngChunk(
+  chunk: ImageChunk,
+  offset: number,
+  header: PngHeader,
+  state: PngChunks
+): boolean {
+  switch (chunk.name) {
+    case 'IDAT':
+      if (state.imageData) {
+        if (state.previous !== 'IDAT') {
+          return false
+        }
+        state.imageData.byteLength += chunk.data.length
+      } else {
+        state.imageData = {
+          firstOffset: offset,
+          firstChunk: chunk.data,
+          byteLength: chunk.data.length,
+        }
+      }
+      return true
+    case 'PLTE': {
+      const entries = chunk.data.length / 3
+      if (
+        state.imageData ||
+        state.paletteEntries ||
+        state.hasTransparencyChunk ||
+        header.colorType === 0 ||
+        header.colorType === 4 ||
+        !Number.isInteger(entries) ||
+        entries < 1 ||
+        entries > (header.colorType === 3 ? 2 ** header.depth : 256)
+      ) {
+        return false
+      }
+      state.paletteEntries = entries
+      return true
+    }
+    case 'tRNS':
+      if (
+        state.imageData ||
+        state.hasTransparencyChunk ||
+        !validPngTransparency(chunk.data, header, state.paletteEntries)
+      ) {
+        return false
+      }
+      state.hasTransparencyChunk = true
+      return true
+    default:
+      // Unknown critical chunks cannot be decoded safely. Ancillary chunks can be skipped.
+      return /^[a-z]/u.test(chunk.name)
+  }
+}
+
+function readPngData(bytes: Buffer, data: PngData): Buffer {
+  if (data.firstChunk.length === data.byteLength) {
+    return data.firstChunk
+  }
+  const compressed = Buffer.allocUnsafe(data.byteLength)
+  let written = 0
+  for (let offset = data.firstOffset; written < compressed.length; ) {
+    // The preceding container scan checked the length and CRC of each chunk.
+    const start = offset + 8
+    const end = start + bytes.readUInt32BE(offset)
+    written += bytes.copy(compressed, written, start, end)
+    offset = end + 4
+  }
+  return compressed
+}
+
+const ADAM7_PASSES = [
+  [0, 0, 8, 8],
+  [4, 0, 8, 8],
+  [0, 4, 4, 8],
+  [2, 0, 4, 4],
+  [0, 2, 2, 4],
+  [1, 0, 2, 2],
+  [0, 1, 1, 2],
+] as const
+
+interface PngScanlines {
+  rowBytes: number
+  rows: number
+}
+
+function pngScanlines(header: PngHeader): PngScanlines[] {
+  const passes = header.interlaced ? ADAM7_PASSES : [[0, 0, 1, 1] as const]
+  const scanlines: PngScanlines[] = []
+  for (const [x, y, dx, dy] of passes) {
+    const columns = Math.ceil((header.width - x) / dx)
+    const rows = Math.ceil((header.height - y) / dy)
+    if (columns > 0 && rows > 0) {
+      scanlines.push({ rowBytes: 1 + Math.ceil((columns * header.bitsPerPixel) / 8), rows })
+    }
+  }
+  return scanlines
+}
+
+function inflatePngData(compressed: Buffer, expected: number): Buffer | undefined {
+  try {
+    // Node's typings declare the Buffer-only overload, even with info enabled.
+    const result: unknown = inflateSync(compressed, { maxOutputLength: expected, info: true })
+    if (
+      result &&
+      typeof result === 'object' &&
+      'buffer' in result &&
+      Buffer.isBuffer(result.buffer) &&
+      'engine' in result &&
+      result.engine instanceof Inflate &&
+      result.engine.bytesWritten === compressed.length
+    ) {
+      return result.buffer
+    }
+  } catch {
+    return undefined
+  }
+  return undefined
+}
+
+function validatePngPixels(bytes: Buffer, header: PngHeader, data: PngData): boolean {
+  const scanlines = pngScanlines(header)
+  const expected = scanlines.reduce((size, { rowBytes, rows }) => size + rowBytes * rows, 0)
+  if (expected > MAX_PNG_SCANLINE_BYTES) {
+    return false
+  }
+  const decoded = inflatePngData(readPngData(bytes, data), expected)
+  if (decoded?.length !== expected) {
+    return false
+  }
+  let offset = 0
+  for (const { rowBytes, rows } of scanlines) {
+    for (let row = 0; row < rows; row += 1) {
+      if (decoded.readUInt8(offset) > 4) {
+        return false
+      }
+      offset += rowBytes
+    }
+  }
+  return true
+}
+
+function readPngChunks(bytes: Buffer, start: number, header: PngHeader): PngChunks | undefined {
+  const state: PngChunks = { paletteEntries: 0, hasTransparencyChunk: false, previous: 'IHDR' }
+  for (let offset = start; offset < bytes.length; ) {
+    const chunk = readPngChunk(bytes, offset)
+    if (!chunk) {
+      return undefined
+    }
+    if (chunk.name === 'IEND') {
+      return !chunk.data.length && chunk.next === bytes.length ? state : undefined
+    }
+    if (!acceptPngChunk(chunk, offset, header, state)) {
+      return undefined
+    }
+    state.previous = chunk.name
+    offset = chunk.next
+  }
+  return undefined
+}
+
+function inspectPng(bytes: Buffer, verifyPixels: boolean): { hasAlpha: boolean } | undefined {
+  const first = readPngChunk(bytes, PNG_SIGNATURE.length)
+  if (first?.name !== 'IHDR') {
+    return undefined
+  }
+  const header = parsePngHeader(first.data)
+  if (!header) {
+    return undefined
+  }
+  const state = readPngChunks(bytes, first.next, header)
+  if (
+    !state?.imageData?.byteLength ||
+    (header.colorType === 3 && !state.paletteEntries) ||
+    (verifyPixels && !validatePngPixels(bytes, header, state.imageData))
+  ) {
+    return undefined
+  }
+  return {
+    hasAlpha: header.colorType === 4 || header.colorType === 6 || state.hasTransparencyChunk,
+  }
 }
 
 function findJpegScanEnd(bytes: Buffer, start: number): number {
@@ -370,52 +556,25 @@ function isCompleteWebp(bytes: Buffer): boolean {
   return state.image
 }
 
-/**
- * Detect an alpha channel from a PNG's IHDR colour type (4 = gray+alpha,
- * 6 = RGBA) or a tRNS chunk. Non-PNG bytes report false.
- */
-export function pngHasAlphaChannel(bytes: Buffer): boolean {
-  if (!matchesImageDataMimeType(bytes, 'image/png')) {
-    return false
-  }
-  const header = readPngChunk(bytes, PNG_SIGNATURE.length)
-  if (header?.name !== 'IHDR' || header.data.length !== 13) {
-    return false
-  }
-  const colorType = header.data.readUInt8(9)
-  if (colorType === 4 || colorType === 6) {
-    return true
-  }
-  // Colour types 2 and 3 may carry transparency in a tRNS chunk.
-  if (colorType === 2 || colorType === 3) {
-    for (let offset = header.next; offset + 12 <= bytes.length; ) {
-      const chunk = readPngChunk(bytes, offset)
-      if (!chunk) {
-        return false
-      }
-      if (chunk.name === 'tRNS') {
-        return true
-      }
-      offset = chunk.next
-    }
-  }
-  return false
-}
+type InspectedImage =
+  | { mimeType: 'image/png'; hasAlpha: boolean }
+  | { mimeType: 'image/jpeg' | 'image/webp'; hasAlpha?: never }
 
-/** Validate container structure without decoding pixels. */
-export function detectCompleteImageMimeType(bytes: Buffer): ImageMimeType | undefined {
-  if (matchesImageDataMimeType(bytes, 'image/png') && isCompletePng(bytes)) {
-    return 'image/png'
+/** Inspect the container and optionally verify PNG pixel data within a fixed scanline budget. */
+export function inspectImage(bytes: Buffer, verifyPngPixels = false): InspectedImage | undefined {
+  if (matchesImageDataMimeType(bytes, 'image/png')) {
+    const png = inspectPng(bytes, verifyPngPixels)
+    return png && { mimeType: 'image/png', hasAlpha: png.hasAlpha }
   }
   if (matchesImageDataMimeType(bytes, 'image/jpeg') && isCompleteJpeg(bytes)) {
-    return 'image/jpeg'
+    return { mimeType: 'image/jpeg' }
   }
   if (
     bytes.toString('latin1', 0, 4) === 'RIFF' &&
     bytes.toString('latin1', 8, 12) === 'WEBP' &&
     isCompleteWebp(bytes)
   ) {
-    return 'image/webp'
+    return { mimeType: 'image/webp' }
   }
   return undefined
 }

@@ -1,10 +1,13 @@
-import { IMAGE_REQUEST_TIMEOUT_MS } from '../types/image.js'
+import { channel } from 'node:diagnostics_channel'
+import { IMAGE_REQUEST_TIMEOUT_MS, MAX_TOTAL_REFERENCE_BYTES } from '../types/image.js'
 import { PublicImageError } from '../utils/errors.js'
+
+const admission = channel('ai-image-gen-mcp:admission')
 
 const DEFAULTS = {
   maxActive: 2,
-  maxActiveBytes: 32 * 1024 * 1024,
-  maxRequestBytes: 32 * 1024 * 1024,
+  maxActiveBytes: MAX_TOTAL_REFERENCE_BYTES,
+  maxRequestBytes: MAX_TOTAL_REFERENCE_BYTES,
   maxWaiting: 16,
   maxInFlight: 18,
   timeoutMs: IMAGE_REQUEST_TIMEOUT_MS,
@@ -161,6 +164,7 @@ export class RequestBudget {
         }
         this.validateBytes(byteLength)
         return new Promise<RequestLease>((resolve, reject) => {
+          let queuedAt: number | undefined
           const request: WaitingRequest = {
             byteLength,
             grant: (): void => {
@@ -168,6 +172,11 @@ export class RequestBudget {
               activeBytes = byteLength
               this.active += 1
               this.activeBytes += byteLength
+              if (admission.hasSubscribers) {
+                admission.publish({
+                  waitMs: queuedAt === undefined ? 0 : performance.now() - queuedAt,
+                })
+              }
               resolve(lease)
             },
             reject,
@@ -177,6 +186,7 @@ export class RequestBudget {
           } else if (this.queue.length >= this.options.maxWaiting) {
             reject(busy())
           } else {
+            queuedAt = performance.now()
             waiting = request
             this.queue.push(request)
           }
