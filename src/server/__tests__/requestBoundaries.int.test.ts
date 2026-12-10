@@ -9,6 +9,7 @@ import { normalizeJobImage } from '../../api/imageTransport.js'
 import {
   grayscalePngFixture,
   imageFixture,
+  malformedJpegFixture,
   truncatedImageFixture,
 } from '../../tests/helpers/imageFixtures.js'
 import { expectDefined, parseToolPayload, readPath } from '../../tests/helpers/inspect.js'
@@ -275,6 +276,14 @@ describe('request and output boundaries', () => {
     responseMimeTypes = ['image/jpeg']
     buildServer()
     const result = await impl.callTool('generate_image', { prompt: 'test' })
+    expect(errorCode(result)).toBe('UPSTREAM_RESPONSE')
+    expect(await readdir(outputDir)).toEqual([])
+  })
+
+  it('returns UPSTREAM_RESPONSE without publishing invalid JPEG scan data', async () => {
+    const data = malformedJpegFixture('entropy').toString('base64')
+    execute.mockImplementation(async (job) => normalizeJobImage(job, data))
+    const result = await impl.callTool('generate_image', { prompt: 'test', outputFormat: 'jpeg' })
     expect(errorCode(result)).toBe('UPSTREAM_RESPONSE')
     expect(await readdir(outputDir)).toEqual([])
   })

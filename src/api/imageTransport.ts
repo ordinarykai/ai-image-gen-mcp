@@ -2,7 +2,11 @@ import { createHash } from 'node:crypto'
 import type { ImageMimeType, NormalizedImage } from '../types/image.js'
 import { MAX_OUTPUT_IMAGE_BYTES, MAX_RESPONSE_BYTES } from '../types/image.js'
 import type { ImageOutputFormat } from '../types/mcp.js'
-import { getMimeTypeForOutputFormat, inspectImage } from '../utils/mimeUtils.js'
+import {
+  getMimeTypeForOutputFormat,
+  inspectImage,
+  matchesImageDataMimeType,
+} from '../utils/mimeUtils.js'
 import { classifyImageStatus, UpstreamImageError } from './errorClassification.js'
 import type { ResolvedImageJob } from './imageClient.js'
 
@@ -72,6 +76,9 @@ export function normalizeImage(
   }
   const image = proof?.inspection ?? inspectImage(data, true)
   if (!image) {
+    if (matchesImageDataMimeType(data, 'image/jpeg')) {
+      throw invalidResponse('The image has invalid JPEG tables or scan data.')
+    }
     throw invalidResponse('The image has an unsupported container or invalid PNG image data.')
   }
   validateImageFormat(image, options)

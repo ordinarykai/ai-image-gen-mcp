@@ -1,12 +1,16 @@
 import { crc32, deflateSync } from 'node:zlib'
 
-// Pillow-encoded 1×1 images. Decoding fixed bytes keeps fixtures reproducible
+// Pillow-encoded images. Decoding fixed bytes keeps fixtures reproducible
 // without an image encoder in the test runtime.
 const FIXTURES = {
   png: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNQSlsFAAHgATONopnaAAAAAElFTkSuQmCC',
   'png-alpha':
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNQSluVAAADcwGTcejtNQAAAABJRU5ErkJggg==',
   jpeg: '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAABf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AFf/Z',
+  'jpeg-progressive':
+    '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wgARCAARABMDASIAAhEBAxEB/8QAGQABAAMBAQAAAAAAAAAAAAAAAAMEBQIG/8QAFQEBAQAAAAAAAAAAAAAAAAAABAL/2gAMAwEAAhADEAAAAc+Xf87U7igGfmEaWkFN/8QAHRAAAQQCAwAAAAAAAAAAAAAAAwABAgQRMgUSE//aAAgBAQABBQK1V8UJdsJiBLByMA7WoYDtyCjr/8QAHxEAAQMDBQAAAAAAAAAAAAAAAAECAwQREhQ0QVHw/9oACAEDAQE/AY4oHtxc5LoaKm7ItwnuBT//xAAeEQACAQQDAQAAAAAAAAAAAAABAgADETHBExQzgf/aAAgBAgEBPwGmzOOM5FhuN2ibgm0pe31txcT/xAAfEAACAAYDAQAAAAAAAAAAAAABAgADEBEhMRNRgqH/2gAIAQEABj8CExBZG+GAKcbNgjqGRg2NG2xGmpL9U//EAB8QAAIBAgcAAAAAAAAAAAAAAAABETHwECFBgaGx0f/aAAgBAQABPyFLyTiE7EIUkhQaFGeYhqX7BUcR8S9w72xQP//aAAwDAQACAAMAAAAQYDfA/8QAGxEBAAICAwAAAAAAAAAAAAAAAQARMbEhYYH/2gAIAQMBAT8QWvdwqeXiN/Jm3tMmf//EAB0RAQACAQUBAAAAAAAAAAAAAAEAMSERQVGBkfD/2gAIAQIBAT8Q0HvoBk9UwLEVHBtKfrEUz//EACAQAQABAwMFAAAAAAAAAAAAAAERACExQbHBEFFhcaH/2gAIAQEAAT8QPiA7RZUDRA4mLliCsR7TbmgQ2BTVyjQpwkjcbjo0nMoUASwexifGG5Sckb0OHY6D8Nf/2Q==',
+  'jpeg-restart':
+    '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAARAAgBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAABf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/3QAEAAH/2gAIAQEAAD8ADf/QDf/RDf/Z',
   webp: 'UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAdQs4pUtf+BiOh/AAA=',
 }
 
@@ -21,6 +25,18 @@ export function imageFixture(format: ImageFixtureFormat): Buffer {
 export function truncatedImageFixture(format: ImageFixtureFormat): Buffer {
   const bytes = imageFixture(format)
   return bytes.subarray(0, Math.floor(bytes.length / 2))
+}
+
+export function malformedJpegFixture(problem: 'quantization' | 'huffman' | 'entropy'): Buffer {
+  const bytes = imageFixture('jpeg')
+  if (problem === 'entropy') {
+    bytes[bytes.length - 3] = 0xfe
+    return bytes
+  }
+  const marker = problem === 'quantization' ? 0xdb : 0xc4
+  const offset = bytes.indexOf(Buffer.from([0xff, marker]))
+  const end = offset + 2 + bytes.readUInt16BE(offset + 2)
+  return Buffer.concat([bytes.subarray(0, offset), bytes.subarray(end)])
 }
 
 function pngChunk(type: string, bytes: Buffer): Buffer {

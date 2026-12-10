@@ -2,6 +2,7 @@ import * as path from 'node:path'
 import { crc32, Inflate, inflateSync } from 'node:zlib'
 import type { ImageMimeType } from '../types/image.js'
 import type { ImageOutputFormat } from '../types/mcp.js'
+import { validateJpeg } from './jpegValidation.js'
 
 const OUTPUT_MIME_TYPES = { png: 'image/png', jpeg: 'image/jpeg' } as const
 const IMAGE_EXTENSIONS: Record<ImageMimeType, readonly [string, ...string[]]> = {
@@ -560,14 +561,15 @@ type InspectedImage =
   | { mimeType: 'image/png'; hasAlpha: boolean }
   | { mimeType: 'image/jpeg' | 'image/webp'; hasAlpha?: never }
 
-/** Inspect the container and optionally verify PNG pixel data within a fixed scanline budget. */
-export function inspectImage(bytes: Buffer, verifyPngPixels = false): InspectedImage | undefined {
+/** Inspect the container and optionally verify bounded PNG scanlines or JPEG scans. */
+export function inspectImage(bytes: Buffer, verifyImageData = false): InspectedImage | undefined {
   if (matchesImageDataMimeType(bytes, 'image/png')) {
-    const png = inspectPng(bytes, verifyPngPixels)
+    const png = inspectPng(bytes, verifyImageData)
     return png && { mimeType: 'image/png', hasAlpha: png.hasAlpha }
   }
-  if (matchesImageDataMimeType(bytes, 'image/jpeg') && isCompleteJpeg(bytes)) {
-    return { mimeType: 'image/jpeg' }
+  if (matchesImageDataMimeType(bytes, 'image/jpeg')) {
+    const valid = verifyImageData ? validateJpeg(bytes) : isCompleteJpeg(bytes)
+    return valid ? { mimeType: 'image/jpeg' } : undefined
   }
   if (
     bytes.toString('latin1', 0, 4) === 'RIFF' &&

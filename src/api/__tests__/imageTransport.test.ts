@@ -1,7 +1,11 @@
 import { createServer } from 'node:http'
 import { gzipSync } from 'node:zlib'
 import { describe, expect, it, vi } from 'vitest'
-import { imageFixture, truncatedImageFixture } from '../../tests/helpers/imageFixtures.js'
+import {
+  imageFixture,
+  malformedJpegFixture,
+  truncatedImageFixture,
+} from '../../tests/helpers/imageFixtures.js'
 import {
   createImageFetch,
   normalizeBase64Image,
@@ -14,6 +18,8 @@ describe('image normalization', () => {
     ['png', 'image/png'],
     ['png-alpha', 'image/png'],
     ['jpeg', 'image/jpeg'],
+    ['jpeg-progressive', 'image/jpeg'],
+    ['jpeg-restart', 'image/jpeg'],
     ['webp', 'image/webp'],
   ] as const)('validates %s', (format, mimeType) => {
     const bytes = imageFixture(format)
@@ -29,6 +35,24 @@ describe('image normalization', () => {
         maxImageBytes: bytes.length - 1,
       })
     ).toThrow()
+  })
+
+  it.each(['quantization', 'huffman', 'entropy'] as const)(
+    'rejects a JPEG with invalid %s',
+    (problem) => {
+      expect(() => normalizeImage(malformedJpegFixture(problem))).toThrow(
+        expect.objectContaining({ code: 'UPSTREAM_RESPONSE' })
+      )
+    }
+  )
+
+  it('rejects an out-of-sequence JPEG restart marker', () => {
+    const bytes = imageFixture('jpeg-restart')
+    const restart = bytes.indexOf(Buffer.from([0xff, 0xd0]))
+    bytes[restart + 1] = 0xd2
+    expect(() => normalizeImage(bytes)).toThrow(
+      expect.objectContaining({ code: 'UPSTREAM_RESPONSE' })
+    )
   })
 
   it.each(['AA', 'AA===', 'AB==', 'AAB=', 'AAAA\n', 'A-A=', 'A=AA'])(
