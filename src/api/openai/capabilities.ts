@@ -5,12 +5,9 @@ import { Err, Ok } from '../../types/result.js'
 import { validateModelIdentifier } from '../../utils/config.js'
 import { PublicImageError } from '../../utils/errors.js'
 import { getMimeTypeForOutputFormat } from '../../utils/mimeUtils.js'
-import {
-  classifyImageStatus,
-  extractStatusCode,
-  UpstreamImageError,
-} from '../errorClassification.js'
+import { classifyProviderError, UpstreamImageError } from '../errorClassification.js'
 import type { ImageJobPreflight, ImageProvider, ModelCapabilities } from '../imageClient.js'
+import type { UpstreamRequestContext } from '../upstreamDiagnostics.js'
 import { OPENAI_NATIVE_QUALITY } from './quality.js'
 
 const OPENAI_DIMENSIONS = {
@@ -65,18 +62,11 @@ function resolveSize(request: GenerateImageRequest): string {
   return width >= height ? `${long}x${short}` : `${short}x${long}`
 }
 
-function classifyOpenAIError(error: unknown): Error {
-  if (error instanceof UpstreamImageError || error instanceof PublicImageError) {
-    return error
-  }
-  // The SDK wraps fetch failures. Recover only our classified transport errors.
-  if (error instanceof Error && error.cause instanceof UpstreamImageError) {
-    return error.cause
-  }
-  const status = extractStatusCode(error)
-  return status === undefined
-    ? new UpstreamImageError('UPSTREAM_FAILURE', 'The OpenAI image request failed.')
-    : classifyImageStatus(status)
+function classifyOpenAIError(error: unknown, context?: UpstreamRequestContext): Error {
+  return (
+    classifyProviderError(error, context) ??
+    new UpstreamImageError('UPSTREAM_FAILURE', 'The OpenAI image request failed.')
+  )
 }
 
 export const openAIImageProvider: ImageProvider = {

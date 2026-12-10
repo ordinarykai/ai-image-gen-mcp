@@ -87,6 +87,7 @@ function createClient(job: ResolvedImageJob): OpenAI {
     timeout: IMAGE_REQUEST_TIMEOUT_MS,
     fetch: createImageFetch({
       signal: job.signal,
+      errorContext: job,
       ...(job.capabilities.limits?.maxResponseBodyBytes !== undefined && {
         maxResponseBodyBytes: job.capabilities.limits.maxResponseBodyBytes,
       }),

@@ -127,7 +127,7 @@ export class MCPServerImpl {
       return await this.generateImage(args, signal)
     } catch (error) {
       signal?.throwIfAborted()
-      return ErrorHandler.handleImageError(error)
+      return ErrorHandler.handleImageError(error, {}, this.binding.config)
     }
   }
 

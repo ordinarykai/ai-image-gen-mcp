@@ -27,7 +27,7 @@
 | --- | --- | --- |
 | `NormalizedImage` | 一张图的有界字节和已辨识的 MIME | 由适配器从有界 JSON Base64 或有界二进制归一化。严格 Base64 校验和解码长度计算在分配前完成。对 PNG、JPEG、WebP 执行各自的容器结构和完整性检查。显式格式请求及上游 MIME 声明必须符合实际内容。 |
 | `PublishedImage` | `fileUri`、`fileName`、`mimeType`、`provider`、`model`、`processingTime` | 文件名扩展名根据实际类型选择，URI 用文件系统路径编码。发布前构造和校验成功结果，耗时统计值的预留覆盖整个 300 秒时限内的最大位数。 |
-| `PublicError` | `code`、`message`、`suggestion`、可选 `details` | 固定文案与有限上下文，`details` 只允许平台、阶段、HTTP 状态或参考图序号。完整 JSON 序列化按 UTF-8 计算最多 2 KiB。 |
+| `PublicError` | `code`、`message`、`suggestion`、可选 `details` | 有限上下文与脱敏的上游诊断，字段见 [工具错误合同](contracts/generate-image.md#错误结果)。完整 JSON 序列化按 UTF-8 计算最多 2 KiB。 |
 
 ## 生命周期
 

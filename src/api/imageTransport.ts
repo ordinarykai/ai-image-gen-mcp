@@ -7,10 +7,16 @@ import {
   inspectImage,
   matchesImageDataMimeType,
 } from '../utils/mimeUtils.js'
-import { classifyImageStatus, UpstreamImageError } from './errorClassification.js'
+import {
+  classifyImageStatus,
+  classifyNetworkFailure,
+  UpstreamImageError,
+} from './errorClassification.js'
 import type { ResolvedImageJob } from './imageClient.js'
+import { summarizeErrorBody, type UpstreamRequestContext } from './upstreamDiagnostics.js'
 
 const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+const MAX_ERROR_BODY_BYTES = 32 * 1024
 
 type ImageInspection = NonNullable<ReturnType<typeof inspectImage>>
 
@@ -233,15 +239,57 @@ function boundedBody(
   )
 }
 
+async function readErrorBody(
+  body: ReadableStream<Uint8Array> | null,
+  signal: AbortSignal,
+  limit: number
+): Promise<string> {
+  if (!body) {
+    return ''
+  }
+  const reader = body.getReader()
+  function cancel(): void {
+    reader.cancel().catch(() => undefined)
+  }
+  signal.addEventListener('abort', cancel, { once: true })
+  const decoder = new TextDecoder('utf-8', { fatal: true })
+  let text = ''
+  let remaining = limit
+  try {
+    signal.throwIfAborted()
+    while (remaining > 0) {
+      const chunk = await reader.read()
+      signal.throwIfAborted()
+      if (chunk.done) {
+        return text + decoder.decode()
+      }
+      text += decoder.decode(chunk.value.subarray(0, remaining), { stream: true })
+      remaining -= chunk.value.byteLength
+    }
+    return text
+  } catch {
+    signal.throwIfAborted()
+    return ''
+  } finally {
+    signal.removeEventListener('abort', cancel)
+    if (!signal.aborted) {
+      cancel()
+    }
+    reader.releaseLock()
+  }
+}
+
 async function boundImageResponse(
   response: Response,
   signal: AbortSignal,
-  limit: number
+  limit: number,
+  context?: UpstreamRequestContext
 ): Promise<Response> {
   try {
     signal.throwIfAborted()
     if (!response.ok) {
-      throw classifyImageStatus(response.status)
+      const text = await readErrorBody(response.body, signal, Math.min(limit, MAX_ERROR_BODY_BYTES))
+      throw classifyImageStatus(response.status, summarizeErrorBody(text, context))
     }
     const expected = expectedLength(response, limit)
     if (!response.body && expected) {
@@ -261,6 +309,7 @@ export function createImageFetch(
     readonly maxResponseBodyBytes?: number
     readonly fetch?: typeof fetch
     readonly signal?: AbortSignal
+    readonly errorContext?: UpstreamRequestContext
   } = {}
 ): typeof fetch {
   const transport = options.fetch ?? fetch
@@ -277,11 +326,13 @@ export function createImageFetch(
       throw new Error('An image request requires its deadline signal.')
     }
     signal.throwIfAborted()
-    const response = await transport(input, { ...init, signal, redirect: 'manual' }).catch(() => {
-      signal.throwIfAborted()
-      throw new UpstreamImageError('UPSTREAM_FAILURE', 'The image endpoint could not be reached.')
-    })
-    return boundImageResponse(response, signal, limit)
+    const response = await transport(input, { ...init, signal, redirect: 'manual' }).catch(
+      (error: unknown) => {
+        signal.throwIfAborted()
+        throw classifyNetworkFailure(error)
+      }
+    )
+    return boundImageResponse(response, signal, limit, options.errorContext)
   }
 }
 

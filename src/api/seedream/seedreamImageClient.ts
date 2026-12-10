@@ -95,6 +95,7 @@ export async function executeSeedreamImage(job: ResolvedImageJob): Promise<Norma
   const url = `${base}/images/generations`
   const fetchBounded = createImageFetch({
     signal: job.signal,
+    errorContext: job,
     ...(job.capabilities.limits?.maxResponseBodyBytes !== undefined && {
       maxResponseBodyBytes: job.capabilities.limits.maxResponseBodyBytes,
     }),

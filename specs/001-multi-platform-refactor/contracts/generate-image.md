@@ -34,4 +34,16 @@ MCP `CallToolResult` 的 `isError` 为 `false`，`content` 为一条 `type: "tex
 
 MCP `CallToolResult` 的 `isError` 为 `true`，保留一条同样形式的文本项。错误体含 `error.code`、`error.message`、`error.suggestion` 和可选的 `error.details`。使用稳定代码区分 `INVALID_INPUT`、`UNSUPPORTED_OPTION`、`INPUT_LIMIT`、`BUSY`、`TIMEOUT`、`UPSTREAM_AUTH`、`UPSTREAM_RATE_LIMIT`、`UPSTREAM_FAILURE`、`UPSTREAM_RESPONSE` 和 `FILE_WRITE_FAILED`。未知错误使用短的通用错误。客户端取消时遵循 MCP 取消语义，通常无结果帧。
 
-上下文只允许有限的 `provider`、`stage`、`statusCode` 和参考图序号。完整结果同样限制在 2,048 字节内。输出字段只承载以上信息。原始请求正文、完整提示词、图片字节、原始上游响应、堆栈和凭证均不进入结果。
+常规 `error.details` 可包含有限的 `provider`、`stage`、`statusCode` 和参考图序号。HTTP 401/403 使用 `UPSTREAM_AUTH`，429 使用 `UPSTREAM_RATE_LIMIT`，其他非 2xx 响应使用 `UPSTREAM_FAILURE`。这些错误还可包含以下诊断字段。
+
+| 字段 | 含义 |
+| --- | --- |
+| `httpStatus` | HTTP 状态码。Gemini 在成功响应中封装错误时，可使用封装中的 HTTP 风格状态。兼容字段 `statusCode` 仍可读取。 |
+| `networkCode` | 连接失败时可识别的网络错误码，例如 `ETIMEDOUT`、`ECONNREFUSED`。 |
+| `upstreamCode` | 上游 `error.code`，数值转为字符串。 |
+| `upstreamType` | 上游 `error.type`，缺失时取 `error.status`。 |
+| `upstreamMessage` | 脱敏后的 `error.message`，最多 250 个字符。非 JSON 正文去除 HTML 标记后最多保留 200 个字符。 |
+
+`error.message` 组合可用状态、上游代码或类型以及摘要。完整 `CallToolResult` 按 UTF-8 序列化最多 2,048 字节，优先缩短重复出现在 `message` 和 `details` 中的摘要，保留错误代码和状态。HTTP 错误正文最多读取 32 KiB，同时受实例响应上限约束。正文无法读取或 JSON 不完整时仍返回 HTTP 状态。
+
+非 2xx 响应通过 stderr 记录一行 JSON，包含平台、模型、HTTP 状态和可用的脱敏诊断，结构化消息最多 1,024 个字符。工具结果与诊断日志均排除凭证、原始请求正文、提示词回显、图片数据、完整上游响应和堆栈。

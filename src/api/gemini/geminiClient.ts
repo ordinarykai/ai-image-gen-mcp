@@ -20,6 +20,7 @@ export async function executeGeminiImage(job: ResolvedImageJob): Promise<Normali
   const url = `${base}/v1beta/models/${encodeURIComponent(job.config.model)}:generateContent`
   const fetchBounded = createImageFetch({
     signal: job.signal,
+    errorContext: job,
     ...(job.capabilities.limits?.maxResponseBodyBytes !== undefined && {
       maxResponseBodyBytes: job.capabilities.limits.maxResponseBodyBytes,
     }),
@@ -34,7 +35,7 @@ export async function executeGeminiImage(job: ResolvedImageJob): Promise<Normali
     signal: job.signal,
   })
   const payload = await readImageResponseJson(response, job.signal)
-  const image = readGeminiInlineImage(payload)
+  const image = readGeminiInlineImage(payload, job)
   return normalizeJobImage(job, image.data, {
     declaredMimeType: image.mimeType,
     transparentBackground: job.nativeParams['transparentBackground'] === true,

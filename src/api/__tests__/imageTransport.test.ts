@@ -96,17 +96,39 @@ describe('bounded image fetch', () => {
       ok: true,
     })
   })
-  it('cancels rejected status bodies without consuming them', async () => {
+  it('reads only a bounded diagnostic prefix and cancels the remaining error body', async () => {
     const cancel = vi.fn()
-    const upstream = new Response(new ReadableStream({ cancel }), { status: 429 })
-    const imageFetch = createImageFetch({ fetch: async () => upstream })
+    const pull = vi.fn((controller: ReadableStreamDefaultController<Uint8Array>): void => {
+      controller.enqueue(Buffer.from('Too many requests. '.repeat(200)))
+    })
+    const upstream = new Response(new ReadableStream({ pull, cancel }, { highWaterMark: 0 }), {
+      status: 429,
+    })
+    const imageFetch = createImageFetch({ fetch: async () => upstream, maxResponseBodyBytes: 512 })
     await expect(
       imageFetch('http://localhost', { signal: new AbortController().signal })
     ).rejects.toMatchObject({
       code: 'UPSTREAM_RATE_LIMIT',
       statusCode: 429,
+      diagnostics: { upstreamMessage: expect.stringMatching(/^Too many requests\..*\.\.\.$/u) },
     })
+    expect(pull).toHaveBeenCalledOnce()
     expect(cancel).toHaveBeenCalledOnce()
+  })
+
+  it('preserves a known network code without exposing the failure cause', async () => {
+    const imageFetch = createImageFetch({
+      fetch: async () => {
+        const cause = Object.assign(new Error('private destination'), { code: 'ECONNREFUSED' })
+        throw new TypeError('fetch failed', { cause })
+      },
+    })
+    const failure = imageFetch('http://localhost', { signal: new AbortController().signal })
+    await expect(failure).rejects.toMatchObject({
+      code: 'UPSTREAM_FAILURE',
+      diagnostics: { networkCode: 'ECONNREFUSED' },
+    })
+    await expect(failure).rejects.not.toHaveProperty('cause')
   })
 
   it('counts decompressed chunks and forbids following redirects', async () => {

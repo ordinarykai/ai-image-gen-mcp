@@ -61,7 +61,7 @@ function createBinding(
         return await execute({ ...job, config, capabilities })
       } catch (error) {
         job.signal.throwIfAborted()
-        throw platform.classifyError(error)
+        throw platform.classifyError(error, { config, prompt: job.prompt })
       }
     },
   }

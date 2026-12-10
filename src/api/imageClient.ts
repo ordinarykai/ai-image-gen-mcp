@@ -9,6 +9,7 @@ import type {
 import type { GenerateImageRequest, ImageOutputFormat } from '../types/mcp.js'
 import type { Result } from '../types/result.js'
 import type { ConfigError } from '../utils/errors.js'
+import type { UpstreamRequestContext } from './upstreamDiagnostics.js'
 
 type ImageOperation = 'generate' | 'edit'
 
@@ -80,7 +81,7 @@ export interface ImageProvider {
     input: ImageJobPreflight
   ): Result<NativeImageParams, Error>
   loadTransport(): Promise<(job: ResolvedImageJob) => Promise<NormalizedImage>>
-  classifyError(error: unknown): Error
+  classifyError(error: unknown, context?: UpstreamRequestContext): Error
 }
 
 export interface ImageProviderBinding {

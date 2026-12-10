@@ -1,3 +1,5 @@
+import type { UpstreamImageError } from '../api/errorClassification.js'
+import { truncateDiagnostic, type UpstreamDiagnostics } from '../api/upstreamDiagnostics.js'
 import { IMAGE_REQUEST_TIMEOUT_MS } from '../types/image.js'
 import type { McpToolResponse } from '../types/mcp.js'
 import { type PublicErrorCode, PublicImageError } from '../utils/errors.js'
@@ -84,12 +86,46 @@ function publicDetails(
   return Object.keys(safe).length ? safe : undefined
 }
 
-function encodePublicResponse(error: PublicError): McpToolResponse {
+function formatUpstreamMessage(
+  fallback: string,
+  httpStatus: number | undefined,
+  { networkCode, upstreamCode, upstreamType }: UpstreamDiagnostics,
+  summary?: string
+): string {
+  const status = httpStatus === undefined ? networkCode : `HTTP ${httpStatus}`
+  const reason = upstreamCode === String(httpStatus) ? upstreamType : (upstreamCode ?? upstreamType)
+  const qualifiers = [status, reason].filter(Boolean).join(', ')
+  if (!qualifiers && !summary) {
+    return fallback
+  }
+  const prefix = qualifiers ? `Upstream request failed (${qualifiers})` : 'Upstream request failed'
+  return summary ? `${prefix}: ${summary}` : `${prefix}. ${fallback}`
+}
+
+function encodePublicResponse(
+  error: PublicError,
+  upstream?: UpstreamImageError,
+  summary?: string
+): McpToolResponse {
+  const details = publicDetails(error.details)
+  const statusCode = details?.['statusCode']
+  const httpStatus = upstream && typeof statusCode === 'number' ? statusCode : undefined
+  const diagnostics = upstream?.diagnostics ?? {}
+  const { networkCode, upstreamCode, upstreamType } = diagnostics
+  const fallback = textValue(error.message, 160)
+  const diagnosticDetails = {
+    ...details,
+    ...(httpStatus && { httpStatus }),
+    ...(networkCode && { networkCode }),
+    ...(upstreamCode && { upstreamCode }),
+    ...(upstreamType && { upstreamType }),
+    ...(summary && { upstreamMessage: summary }),
+  }
   const publicError = {
     code: PUBLIC_ERROR_CODES.has(error.code) ? error.code : 'UPSTREAM_FAILURE',
-    message: textValue(error.message, 160),
+    message: formatUpstreamMessage(fallback, httpStatus, diagnostics, summary),
     suggestion: textValue(error.suggestion, 200),
-    ...(publicDetails(error.details) && { details: publicDetails(error.details) }),
+    ...(Object.keys(diagnosticDetails).length && { details: diagnosticDetails }),
   }
   return {
     content: [{ type: 'text', text: JSON.stringify({ error: publicError }) }],
@@ -109,14 +145,6 @@ export function assertPublishedImageFits(image: Omit<PublishedImage, 'processing
     ...image,
     processingTime: MAX_PROCESSING_TIME_MS,
   })
-}
-
-/** The MCP text response remains within budget even when a public field is untrusted or oversized. */
-function normalizePublicResponse(response: McpToolResponse, error?: PublicError): McpToolResponse {
-  if (Buffer.byteLength(JSON.stringify(response), 'utf8') <= PUBLIC_RESPONSE_LIMIT) {
-    return response
-  }
-  return encodePublicResponse(error ?? RESPONSE_BUDGET_ERROR)
 }
 
 /** Serialize the contracted local-file reference and its publication metadata. */
@@ -159,6 +187,27 @@ export function buildPublishedImageResponse(image: PublishedImage): McpToolRespo
 }
 
 /** Map classified errors to the single bounded error shape exposed by generate_image. */
-export function buildPublicImageError(error: PublicError): McpToolResponse {
-  return normalizePublicResponse(encodePublicResponse(error), RESPONSE_BUDGET_ERROR)
+export function buildPublicImageError(
+  error: PublicError,
+  upstream?: UpstreamImageError
+): McpToolResponse {
+  const summary = upstream?.diagnostics?.upstreamMessage
+  if (summary) {
+    for (let limit = 250; limit > 3; limit -= 16) {
+      const response = encodePublicResponse(error, upstream, truncateDiagnostic(summary, limit))
+      if (Buffer.byteLength(JSON.stringify(response), 'utf8') <= PUBLIC_RESPONSE_LIMIT) {
+        return response
+      }
+    }
+  }
+  const response = encodePublicResponse(error, upstream)
+  if (Buffer.byteLength(JSON.stringify(response), 'utf8') <= PUBLIC_RESPONSE_LIMIT) {
+    return response
+  }
+  return upstream
+    ? encodePublicResponse(
+        { ...error, message: 'Check the image endpoint.', suggestion: '' },
+        upstream
+      )
+    : encodePublicResponse(RESPONSE_BUDGET_ERROR)
 }

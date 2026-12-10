@@ -1,5 +1,7 @@
 import { UpstreamImageError } from '../api/errorClassification.js'
+import { redactUpstreamText } from '../api/upstreamDiagnostics.js'
 import { buildPublicImageError } from '../business/responseBuilder.js'
+import type { InstanceConfig } from '../types/image.js'
 import type { McpToolResponse } from '../types/mcp.js'
 import {
   InputValidationError,
@@ -7,10 +9,14 @@ import {
   ReferenceInputError,
   SecurityError,
 } from '../utils/errors.js'
+import { Logger } from '../utils/logger.js'
+
+const logger = new Logger()
 
 function handleImageError(
   error: unknown,
-  details: Readonly<Record<string, unknown>> = {}
+  details: Readonly<Record<string, unknown>> = {},
+  config?: InstanceConfig
 ): McpToolResponse {
   if (error instanceof PublicImageError) {
     return buildPublicImageError({
@@ -31,7 +37,7 @@ function handleImageError(
         'Wait before retrying or check your quota.',
       ],
       UPSTREAM_FAILURE: [
-        'The image request failed upstream.',
+        'The upstream image request could not be completed.',
         'Check the configured endpoint and model, then retry.',
       ],
       UPSTREAM_RESPONSE: [
@@ -40,12 +46,24 @@ function handleImageError(
       ],
     } as const
     const [message, suggestion] = diagnostics[error.code]
-    return buildPublicImageError({
-      code: error.code,
-      message,
-      suggestion,
-      details: { ...details, statusCode: error.statusCode },
-    })
+    if (config && error.statusCode !== undefined) {
+      const context = { config, prompt: '' }
+      logger.error('generate_image', 'Upstream image request failed.', undefined, {
+        provider: redactUpstreamText(config.provider, context),
+        model: redactUpstreamText(config.model, context),
+        httpStatus: error.statusCode,
+        ...error.diagnostics,
+      })
+    }
+    return buildPublicImageError(
+      {
+        code: error.code,
+        message,
+        suggestion,
+        details: { ...details, statusCode: error.statusCode },
+      },
+      error
+    )
   }
   if (error instanceof ReferenceInputError) {
     return buildPublicImageError({

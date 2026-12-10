@@ -169,8 +169,9 @@ IMAGE_API_KEY=你的网关密钥
 - 使用兼容网关时，用 `IMAGE_MODEL_PROFILE` 把别名绑定到同平台已核验的能力。
 - 找不到输入图片时，使用绝对路径并确认服务可读取。支持 PNG、JPEG、WebP，单张最大 10 MiB；Seedream 参考图仅支持 PNG 与 JPEG。
 - 参考图总量、并发或内联请求超限时，减少图片数量或压缩参考图。
-- 请求被拒绝时，检查平台文档中的尺寸、透明度、格式与端点兼容性，以及账户权限和配额。
-- 完整工具结果（成功或失败）不超过 2 KiB，只含文件引用与少量元数据；原始提示词、图片字节和上游响应不会出现在结果中。
+- 上游请求失败时，查看 `error.message` 里的 HTTP 状态与原因，再看 `error.details` 中可用的 `httpStatus`、`upstreamCode`、`upstreamType` 和 `upstreamMessage`。连接失败时可能提供 `networkCode`（如 `ECONNREFUSED`）。HTTP 401/403 对应 `UPSTREAM_AUTH`，429 对应 `UPSTREAM_RATE_LIMIT`，其他非 2xx 响应对应 `UPSTREAM_FAILURE`。
+- 非 2xx 请求会在 stderr 输出一行脱敏 JSON，包含平台、模型、HTTP 状态和可用的上游诊断。可在 MCP 客户端日志中查看。
+- 完整工具结果（成功或失败）不超过 2 KiB。公开的上游摘要最多 250 个字符，纯文本或 HTML 摘要最多 200 个字符。凭证、原始请求正文、提示词回显、图片字节和原始上游响应会从诊断中排除。
 
 ## 开发与发布
 

@@ -1,4 +1,5 @@
 import { classifyImageStatus, UpstreamImageError } from '../errorClassification.js'
+import { summarizeUpstreamError, type UpstreamRequestContext } from '../upstreamDiagnostics.js'
 
 interface InlineImage {
   readonly data: string
@@ -24,7 +25,7 @@ function readInlineImage(part: unknown): InlineImage | undefined {
   return { data: inline['data'], mimeType: inline['mimeType'] }
 }
 
-function readCandidates(raw: unknown): unknown[] {
+function readCandidates(raw: unknown, context: UpstreamRequestContext): unknown[] {
   const payload = isRecord(raw) && isRecord(raw['response']) ? raw['response'] : raw
   if (!isRecord(payload)) {
     throw new UpstreamImageError('UPSTREAM_RESPONSE', 'Gemini returned an invalid response.')
@@ -33,7 +34,7 @@ function readCandidates(raw: unknown): unknown[] {
   if (isRecord(failure)) {
     const status = failure['code'] ?? failure['status']
     if (typeof status === 'number' && status >= 400 && status <= 599) {
-      throw classifyImageStatus(status)
+      throw classifyImageStatus(status, summarizeUpstreamError(failure, context))
     }
     throw new UpstreamImageError('UPSTREAM_RESPONSE', 'Gemini returned an error response.')
   }
@@ -61,9 +62,9 @@ function readParts(candidate: unknown): unknown[] {
 }
 
 /** Select exactly one declared inline image before allocating its decoded buffer. */
-export function readGeminiInlineImage(raw: unknown): InlineImage {
+export function readGeminiInlineImage(raw: unknown, context: UpstreamRequestContext): InlineImage {
   let image: InlineImage | undefined
-  for (const candidate of readCandidates(raw)) {
+  for (const candidate of readCandidates(raw, context)) {
     for (const part of readParts(candidate)) {
       const inline = readInlineImage(part)
       if (!inline) {

@@ -113,11 +113,15 @@ async function checkImageRequest(
 }
 
 const HTTP_ERRORS = [
+  [400, 'UPSTREAM_FAILURE'],
   [401, 'UPSTREAM_AUTH'],
   [403, 'UPSTREAM_AUTH'],
   [429, 'UPSTREAM_RATE_LIMIT'],
   [502, 'UPSTREAM_FAILURE'],
 ] as const
+
+const PRIVATE_PROMPT = 'Draw the confidential project mascot'
+const PRIVATE_KEY = 'test-key'
 
 describe.each([geminiImageProvider, seedreamImageProvider])(
   '$id HTTP status fallback',
@@ -136,6 +140,7 @@ describe.each(PLATFORMS)('$id MCP loopback matrix', (platform) => {
   let image: Buffer
   let imageMimeType: 'image/png' | 'image/jpeg'
   let geminiFinishReason: string | undefined
+  let errorBody: string | undefined
   const upstream = createServer(async (request, reply) => {
     const chunks: Buffer[] = []
     for await (const chunk of request) {
@@ -148,10 +153,21 @@ describe.each(PLATFORMS)('$id MCP loopback matrix', (platform) => {
       contentType: request.headers['content-type'] ?? '',
       bytes: Buffer.concat(chunks),
     })
+    if (errorBody !== undefined) {
+      reply.writeHead(status, { 'Content-Type': 'text/html' }).end(errorBody)
+      return
+    }
     const data = image.toString('base64')
     let response: unknown = { data: [{ b64_json: data }] }
     if (status !== 200) {
-      response = { error: { message: 'PRIVATE-UPSTREAM-BODY-MARKER' } }
+      response = {
+        error: {
+          code: status === 401 ? 'invalid_api_key' : 'safety_policy_violation',
+          status: 'INVALID_ARGUMENT',
+          message: `Rejected ${PRIVATE_PROMPT} using ${PRIVATE_KEY} and Bearer another-token at https://provider.test/v1?signature=private-query`,
+          body: 'PRIVATE-UPSTREAM-BODY-MARKER',
+        },
+      }
     } else if (platform.id === 'gemini') {
       response = {
         candidates: [
@@ -172,6 +188,7 @@ describe.each(PLATFORMS)('$id MCP loopback matrix', (platform) => {
     image = PNG
     imageMimeType = 'image/png'
     geminiFinishReason = undefined
+    errorBody = undefined
     outputDir = await mkdtemp(join(tmpdir(), 'platform-matrix-'))
     await new Promise<void>((done) => upstream.listen(0, '127.0.0.1', done))
     const address = upstream.address()
@@ -504,19 +521,104 @@ describe.each(PLATFORMS)('$id MCP loopback matrix', (platform) => {
   })
 
   it.each(HTTP_ERRORS)(
-    'returns a bounded error for HTTP %i without exposing the upstream body',
+    'returns safe diagnostics and logs one line for HTTP %i',
     async (statusCode, code) => {
       status = statusCode
-      const result = await instance().callTool('generate_image', { prompt: 'test' })
+      const stderr = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      const result = await instance().callTool('generate_image', { prompt: PRIVATE_PROMPT })
+      const upstreamCode = statusCode === 401 ? 'invalid_api_key' : 'safety_policy_violation'
       expect(result.isError).toBe(true)
       expect(readPath(parseToolPayload(result), 'error')).toMatchObject({
         code,
-        details: { statusCode },
+        message: expect.stringContaining(`HTTP ${statusCode}, ${upstreamCode}`),
+        details: {
+          statusCode,
+          httpStatus: statusCode,
+          upstreamCode,
+          upstreamType: 'INVALID_ARGUMENT',
+          upstreamMessage: expect.stringContaining('Rejected [REDACTED] using [REDACTED]'),
+        },
       })
       expect(Buffer.byteLength(JSON.stringify(result), 'utf8')).toBeLessThanOrEqual(2048)
-      expect(JSON.stringify(result)).not.toContain('PRIVATE-UPSTREAM-BODY-MARKER')
+      expect(stderr).toHaveBeenCalledOnce()
+      const log = expectString(stderr.mock.calls[0]?.[0], 'stderr diagnostic')
+      expect(log.split(/\r?\n/u)).toHaveLength(1)
+      expect(parseJsonObject(log)).toMatchObject({
+        metadata: {
+          provider: platform.id,
+          model: platform.model,
+          httpStatus: statusCode,
+          upstreamCode,
+          upstreamMessage: expect.stringContaining('Rejected [REDACTED] using [REDACTED]'),
+        },
+      })
+      for (const secret of [
+        PRIVATE_PROMPT,
+        PRIVATE_KEY,
+        'another-token',
+        'private-query',
+        'PRIVATE-UPSTREAM-BODY-MARKER',
+      ]) {
+        expect(`${JSON.stringify(result)}\n${log}`).not.toContain(secret)
+      }
       expect(calls).toHaveLength(1)
       expect(await readdir(outputDir)).toEqual([])
     }
   )
+
+  it('bounds an oversized HTML error page and strips markup and hidden content', async () => {
+    status = 502
+    errorBody = `<html><script>hidden-script</script><h1>Bad Gateway</h1><p>${'服务暂不可用 '.repeat(12_000)}</p></html>`
+    const result = await instance().callTool('generate_image', { prompt: PRIVATE_PROMPT })
+    const details = readPath(parseToolPayload(result), 'error', 'details')
+    const summary = expectString(readPath(details, 'upstreamMessage'), 'upstream summary')
+    expect(summary).toMatch(/^Bad Gateway .*\.\.\.$/u)
+    expect(Array.from(summary)).toHaveLength(200)
+    expect(details).toMatchObject({ httpStatus: 502 })
+    expect(JSON.stringify(result)).not.toMatch(/<(?:html|h1|p)>|hidden-script/u)
+    expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThanOrEqual(2048)
+  })
+
+  it('shortens a multibyte summary to fit the complete result and keeps the code', async () => {
+    status = 404
+    errorBody = JSON.stringify({
+      error: {
+        code: 'model_not_found',
+        type: 'invalid_request_error',
+        message: '🌋"\\'.repeat(400),
+      },
+    })
+    const stderr = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const result = await instance().callTool('generate_image', { prompt: PRIVATE_PROMPT })
+    const error = readPath(parseToolPayload(result), 'error')
+    const summary = expectString(readPath(error, 'details', 'upstreamMessage'), 'upstream summary')
+    expect(error).toMatchObject({
+      code: 'UPSTREAM_FAILURE',
+      message: `Upstream request failed (HTTP 404, model_not_found): ${summary}`,
+      details: {
+        httpStatus: 404,
+        upstreamCode: 'model_not_found',
+        upstreamType: 'invalid_request_error',
+      },
+    })
+    expect(summary.endsWith('...')).toBe(true)
+    expect(Array.from(summary).length).toBeLessThan(250)
+    expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThanOrEqual(2048)
+    const log = parseJsonObject(expectString(stderr.mock.calls[0]?.[0], 'stderr diagnostic'))
+    const logged = expectString(readPath(log, 'metadata', 'upstreamMessage'), 'logged summary')
+    expect(logged.length).toBeGreaterThan(summary.length)
+  })
+
+  it('removes encoded credentials, quoted bearer tokens and echoed request bodies', async () => {
+    status = 400
+    errorBody = `<h1>Rejected test&#45;key</h1><p>Bearer &quot;private quoted token&quot;</p><div>Request body: {"prompt":"${PRIVATE_PROMPT}","private":"request-marker"}</div>`
+    const stderr = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const result = await instance().callTool('generate_image', { prompt: PRIVATE_PROMPT })
+    expect(readPath(parseToolPayload(result), 'error', 'details', 'upstreamMessage')).toBe(
+      'Rejected [REDACTED] [REDACTED] [REDACTED]'
+    )
+    expect(`${JSON.stringify(result)}${stderr.mock.calls[0]?.[0]}`).not.toMatch(
+      /request-marker|private quoted token|test-key|test&#45;key/u
+    )
+  })
 })
