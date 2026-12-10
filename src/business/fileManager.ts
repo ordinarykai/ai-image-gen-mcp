@@ -58,6 +58,19 @@ function outputWriteError(cause?: unknown): PublicImageError {
   return error
 }
 
+async function assertRegularOutputFile(filePath: string): Promise<void> {
+  try {
+    if (!(await fs.lstat(filePath)).isFile()) {
+      throw new FileOperationError('Failed to save image file: Output path must be a regular file')
+    }
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return
+    }
+    throw error
+  }
+}
+
 const INPUT_IMAGE_OPEN_FLAGS =
   fsConstants.O_RDONLY |
   (typeof fsConstants.O_NONBLOCK === 'number' ? fsConstants.O_NONBLOCK : 0) |
@@ -74,6 +87,7 @@ export interface CreateOutputPlanOptions {
 
 export interface PublishImageOptions {
   readonly signal: AbortSignal
+  readonly checkActive?: () => void
   readonly maxImageBytes: number
   readonly transparentBackground?: boolean
   readonly provider: string
@@ -143,7 +157,8 @@ export async function publishImage(
   outputPath: string,
   options: PublishImageOptions
 ): Promise<McpToolResponse> {
-  options.signal.throwIfAborted()
+  const checkActive = options.checkActive ?? ((): void => options.signal.throwIfAborted())
+  checkActive()
   const resolvedPath = path.resolve(outputPath)
   const target = Object.values(plan.targets).find(
     (candidate) => candidate?.filePath === resolvedPath
@@ -160,18 +175,9 @@ export async function publishImage(
   let staged = false
   try {
     await fs.mkdir(plan.directory, { recursive: true })
-    options.signal.throwIfAborted()
-    const existing = await fs.lstat(resolvedPath).catch((error: unknown) => {
-      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-        return undefined
-      }
-      throw error
-    })
-    if (existing && !existing.isFile()) {
-      throw new FileOperationError(
-        'Failed to save image file: Output path is a symbolic link or other non-regular file'
-      )
-    }
+    checkActive()
+    await assertRegularOutputFile(resolvedPath)
+    checkActive()
     const fileHandle = await fs.open(temporaryPath, 'wx', 0o600)
     staged = true
     try {
@@ -180,19 +186,11 @@ export async function publishImage(
     } finally {
       await fileHandle.close()
     }
-    options.signal.throwIfAborted()
+    checkActive()
     if ((await fs.stat(temporaryPath)).size !== imageData.length) {
       throw new FileOperationError('Failed to save image file: Staged image is incomplete')
     }
-    const latest = await fs.lstat(resolvedPath).catch((error: unknown) => {
-      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-        return undefined
-      }
-      throw error
-    })
-    if (latest && !latest.isFile()) {
-      throw new FileOperationError('Failed to save image file: Output path must be a regular file')
-    }
+    await assertRegularOutputFile(resolvedPath)
     const response = buildPublishedImageResponse({
       fileUri: target.fileUri,
       fileName: target.fileName,
@@ -204,17 +202,17 @@ export async function publishImage(
           ? options.processingTime()
           : options.processingTime,
     })
-    options.signal.throwIfAborted()
+    checkActive()
     await fs.rename(temporaryPath, resolvedPath)
     return response
   } catch (error) {
     if (staged) {
       await fs.rm(temporaryPath, { force: true }).catch((cause: unknown) => {
-        options.signal.throwIfAborted()
+        checkActive()
         throw outputWriteError(cause)
       })
     }
-    options.signal.throwIfAborted()
+    checkActive()
     if (error instanceof PublicImageError) {
       throw error
     }

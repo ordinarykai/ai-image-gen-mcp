@@ -6,9 +6,10 @@ import { classifyImageStatus } from '../../api/errorClassification.js'
 import type { ImageProvider, ModelCapabilities, ResolvedImageJob } from '../../api/imageClient.js'
 import { imageFixture, truncatedImageFixture } from '../../tests/helpers/imageFixtures.js'
 import { expectDefined, parseToolPayload, readPath } from '../../tests/helpers/inspect.js'
-import type { ImageMimeType } from '../../types/image.js'
+import { IMAGE_REQUEST_TIMEOUT_MS, type ImageMimeType } from '../../types/image.js'
 import { Ok } from '../../types/result.js'
 import { PublicImageError } from '../../utils/errors.js'
+import { SecurityManager } from '../../utils/security.js'
 import { createImageProviderRegistry } from '../imageProviderRegistry.js'
 import { MCPServerImpl } from '../mcpServer.js'
 
@@ -390,6 +391,42 @@ describe('request and output boundaries', () => {
     expect(readPath(parseToolPayload(result), 'metadata', 'processingTime')).toBe(31)
     expect(now).toBe(38)
     expect(await readFile(resolve(outputDir, 'queued.png'))).toEqual(PNG)
+  })
+
+  it('counts output preflight against the deadline before starting upstream work', async () => {
+    let now = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const sanitizeFilename = SecurityManager.prototype.sanitizeFilename
+    const sanitize = vi.spyOn(SecurityManager.prototype, 'sanitizeFilename')
+    sanitize.mockImplementation((name) => {
+      if (sanitize.mock.calls.length === 2) {
+        now = IMAGE_REQUEST_TIMEOUT_MS
+      }
+      return sanitizeFilename(name)
+    })
+    const result = await impl.callTool('generate_image', { prompt: 'test', fileName: 'image.png' })
+    expect(errorCode(result)).toBe('TIMEOUT')
+    expect(execute).not.toHaveBeenCalled()
+    expect(await readdir(outputDir)).toEqual([])
+  })
+
+  it('rejects an image that expires after staging before the timer fires', async () => {
+    let now = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const target = resolve(outputDir, 'image.png')
+    await writeFile(target, PNG_ALPHA)
+    const stat = fs.stat
+    vi.spyOn(fs, 'stat').mockImplementationOnce(async (...args) => {
+      const result = await stat(...args)
+      now = IMAGE_REQUEST_TIMEOUT_MS
+      return result
+    })
+    const result = await impl.callTool('generate_image', { prompt: 'test', fileName: 'image.png' })
+    expect(errorCode(result)).toBe('TIMEOUT')
+    expect(execute.mock.calls[0]?.[0].signal.aborted).toBe(true)
+    expect(await readFile(target)).toEqual(PNG_ALPHA)
+    expect(await readdir(outputDir)).toEqual(['image.png'])
+    expect((await impl.callTool('generate_image', { prompt: 'retry' })).isError).toBe(false)
   })
 
   it('propagates cancellation before publication and leaves no new file', async () => {

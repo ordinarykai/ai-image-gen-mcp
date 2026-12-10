@@ -122,40 +122,40 @@ export class MCPServerImpl {
   }
 
   private async generateImage(args: unknown, callerSignal?: AbortSignal): Promise<McpToolResponse> {
-    const start = performance.now()
-    callerSignal?.throwIfAborted()
-    const validated = unwrapOrThrow(
-      validateGenerateImageRequest(args, this.binding.capabilities, this.binding.nativeVariables)
-    )
-    const request = validated.request
-    const format = request.outputFormat
-    const mimeTypes = this.binding.capabilities[validated.operation]?.responseMimeTypes ?? []
-    const output = createOutputPlan({
-      outputDir: this.binding.config.outputDir,
-      ...(request.fileName && { fileName: request.fileName }),
-      ...(format && { outputFormat: format }),
-      responseMimeTypes: request.transparentBackground
-        ? mimeTypes.filter((mimeType) => mimeType === 'image/png')
-        : mimeTypes,
-      provider: this.binding.config.provider,
-      model: this.binding.config.model,
-    })
     const reservation = this.budget.reserve({
       ...(callerSignal && { signal: callerSignal }),
-      timeoutMs: IMAGE_REQUEST_TIMEOUT_MS,
     })
     try {
+      const validated = unwrapOrThrow(
+        validateGenerateImageRequest(args, this.binding.capabilities, this.binding.nativeVariables)
+      )
+      const request = validated.request
+      const format = request.outputFormat
+      const mimeTypes = this.binding.capabilities[validated.operation]?.responseMimeTypes ?? []
+      const output = createOutputPlan({
+        outputDir: this.binding.config.outputDir,
+        ...(request.fileName && { fileName: request.fileName }),
+        ...(format && { outputFormat: format }),
+        responseMimeTypes: request.transparentBackground
+          ? mimeTypes.filter((mimeType) => mimeType === 'image/png')
+          : mimeTypes,
+        provider: this.binding.config.provider,
+        model: this.binding.config.model,
+      })
+      reservation.checkActive()
       const inputPaths = request.inputImagePaths ?? []
       const allowedMimeTypes = this.binding.capabilities.edit?.referenceMimeTypes ?? []
       // Metadata-only preflight: no reference bytes are read before admission.
       const descriptors: ReferenceDescriptor[] = []
       for (const [index, inputPath] of inputPaths.entries()) {
+        reservation.checkActive()
         descriptors.push(
           await preflightReference(inputPath, index + 1, allowedMimeTypes, reservation.signal)
         )
       }
       const limits = this.binding.capabilities.limits
       const totalBytes = referenceBytes(descriptors, limits)
+      reservation.checkActive()
       const prepared = unwrapOrThrow(
         this.binding.preflight({ request, operation: validated.operation, references: descriptors })
       )
@@ -163,8 +163,10 @@ export class MCPServerImpl {
       // Reopen and verify identity, size and actual format within the reserved budget.
       const references: LoadedImageReference[] = []
       for (const descriptor of descriptors) {
+        lease.checkActive()
         references.push(await readAdmittedReference(descriptor, lease.signal))
       }
+      lease.checkActive()
       const result = await this.binding.execute({
         prompt: request.prompt,
         operation: validated.operation,
@@ -174,7 +176,7 @@ export class MCPServerImpl {
         ...(request.outputFormat && { outputFormat: request.outputFormat }),
         signal: lease.signal,
       })
-      lease.signal.throwIfAborted()
+      lease.checkActive()
       const target = output.targets[result.mimeType]
       if (!target) {
         throw new PublicImageError(
@@ -184,9 +186,10 @@ export class MCPServerImpl {
         )
       }
       const processingTime = (): number =>
-        Math.min(IMAGE_REQUEST_TIMEOUT_MS, Math.round(performance.now() - start))
+        Math.min(IMAGE_REQUEST_TIMEOUT_MS, Math.round(performance.now() - lease.startedAt))
       return await publishImage(output, result.data, target.filePath, {
         signal: lease.signal,
+        checkActive: lease.checkActive,
         maxImageBytes: limits?.maxImageBytes ?? MAX_OUTPUT_IMAGE_BYTES,
         ...(request.transparentBackground && { transparentBackground: true }),
         provider: this.binding.config.provider,
@@ -194,7 +197,7 @@ export class MCPServerImpl {
         processingTime,
       })
     } catch (error) {
-      reservation.signal.throwIfAborted()
+      reservation.checkActive()
       throw error
     } finally {
       reservation.release()

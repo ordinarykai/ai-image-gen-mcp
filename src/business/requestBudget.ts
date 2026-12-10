@@ -29,6 +29,8 @@ interface DeadlineOptions {
 
 export interface RequestLease {
   readonly signal: AbortSignal
+  readonly startedAt: number
+  checkActive(): void
   release(): void
 }
 
@@ -92,6 +94,7 @@ export class RequestBudget {
   }
 
   reserve(options: DeadlineOptions = {}): RequestReservation {
+    const startedAt = performance.now()
     options.signal?.throwIfAborted()
     if (this.inFlight >= this.options.maxInFlight) {
       throw busy()
@@ -108,17 +111,23 @@ export class RequestBudget {
     const controller = new AbortController()
     const forwardAbort = (): void => controller.abort(options.signal?.reason)
     options.signal?.addEventListener('abort', forwardAbort, { once: true })
-    const timer = setTimeout(
-      () =>
-        controller.abort(
-          new PublicImageError(
-            'TIMEOUT',
-            'Image processing exceeded the request deadline.',
-            'Retry with fewer or smaller reference images.'
-          )
-        ),
-      timeoutMs
-    )
+    const deadline = startedAt + timeoutMs
+    const expire = (): void => {
+      controller.abort(
+        new PublicImageError(
+          'TIMEOUT',
+          'Image processing exceeded the request deadline.',
+          'Retry with fewer or smaller reference images.'
+        )
+      )
+    }
+    const checkActive = (): void => {
+      if (!controller.signal.aborted && performance.now() >= deadline) {
+        expire()
+      }
+      controller.signal.throwIfAborted()
+    }
+    const timer = setTimeout(expire, Math.ceil(deadline - performance.now()))
     timer.unref()
 
     let waiting: WaitingRequest | undefined
@@ -154,11 +163,11 @@ export class RequestBudget {
       this.pump()
     }
 
-    const lease: RequestLease = { signal: controller.signal, release }
+    const lease: RequestLease = { signal: controller.signal, startedAt, checkActive, release }
     return {
       ...lease,
       admit: async (byteLength): Promise<RequestLease> => {
-        controller.signal.throwIfAborted()
+        checkActive()
         if (released || waiting || activeBytes !== undefined) {
           throw new Error('The image request reservation cannot be admitted twice.')
         }
@@ -169,6 +178,12 @@ export class RequestBudget {
             byteLength,
             grant: (): void => {
               waiting = undefined
+              try {
+                checkActive()
+              } catch (error) {
+                reject(error)
+                return
+              }
               activeBytes = byteLength
               this.active += 1
               this.activeBytes += byteLength
