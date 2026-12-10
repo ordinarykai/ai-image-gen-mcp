@@ -111,17 +111,10 @@ const RESPONSE_BUDGET_ERROR: PublicError = {
 
 /** Preflight the complete success result with the six-digit maximum duration. */
 export function assertPublishedImageFits(image: Omit<PublishedImage, 'processingTime'>): void {
-  const candidate = buildPublishedImageResponse({
+  buildPublishedImageResponse({
     ...image,
     processingTime: MAX_PROCESSING_TIME_MS,
   })
-  if (Buffer.byteLength(JSON.stringify(candidate), 'utf8') > PUBLIC_RESPONSE_LIMIT) {
-    throw new PublicImageError(
-      'INPUT_LIMIT',
-      'The image file reference is too long.',
-      'Shorten IMAGE_OUTPUT_DIR or fileName before requesting an image.'
-    )
-  }
 }
 
 /** The MCP text response remains within budget even when a public field is untrusted or oversized. */
@@ -161,7 +154,14 @@ export function buildPublishedImageResponse(image: PublishedImage): McpToolRespo
     ],
     isError: false,
   }
-  return normalizePublicResponse(response)
+  if (Buffer.byteLength(JSON.stringify(response), 'utf8') > PUBLIC_RESPONSE_LIMIT) {
+    throw new PublicImageError(
+      'INPUT_LIMIT',
+      'The image file reference is too long.',
+      'Shorten IMAGE_OUTPUT_DIR or fileName before requesting an image.'
+    )
+  }
+  return response
 }
 
 /** Map classified errors to the single bounded error shape exposed by generate_image. */

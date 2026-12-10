@@ -7,6 +7,19 @@ import {
 } from '../responseBuilder.js'
 
 describe('normalizePublicResponse', () => {
+  it('rejects an oversized URI during preflight and final result construction', () => {
+    const image = {
+      fileUri: `file:///tmp/${'%E5%9B%BE'.repeat(240)}.png`,
+      fileName: 'image.png',
+      mimeType: 'image/png',
+      provider: 'openai',
+      model: 'flare',
+    }
+    expect(() => assertPublishedImageFits(image)).toThrow(/file reference is too long/)
+    expect(() => buildPublishedImageResponse({ ...image, processingTime: 30 })).toThrow(
+      /file reference is too long/
+    )
+  })
   it('preserves a complete result under the UTF-8 MCP byte limit', () => {
     const image = {
       fileUri: 'file:///tmp/a.png',

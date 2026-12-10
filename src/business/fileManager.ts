@@ -91,7 +91,7 @@ export interface PublishImageOptions {
   readonly maxImageBytes: number
   readonly provider: string
   readonly model: string
-  readonly processingTime: number
+  readonly processingTime: number | (() => number)
 }
 
 /** Resolve and size-check every possible result target before making an upstream request. */
@@ -157,16 +157,9 @@ export async function publishImage(
     throw new SecurityError('Image output path does not match the preflight output plan')
   }
   const mimeType = validatePublishedImage(imageData, target, options.maxImageBytes)
-  buildPublishedImageResponse({
-    fileUri: target.fileUri,
-    fileName: target.fileName,
-    mimeType,
-    provider: options.provider,
-    model: options.model,
-    processingTime: options.processingTime,
-  })
   await fs.mkdir(plan.directory, { recursive: true })
   const temporaryPath = path.join(plan.directory, `.image-${randomUUID()}.tmp`)
+  let staged = false
   try {
     options.signal.throwIfAborted()
     const existing = await fs.lstat(resolvedPath).catch((error: unknown) => {
@@ -175,10 +168,13 @@ export async function publishImage(
       }
       throw error
     })
-    if (existing?.isSymbolicLink() || existing?.isDirectory()) {
-      throw new FileOperationError('Failed to save image file: Output path must be a regular file')
+    if (existing && !existing.isFile()) {
+      throw new FileOperationError(
+        'Failed to save image file: Output path is a symbolic link or other non-regular file'
+      )
     }
-    const fileHandle = await fs.open(temporaryPath, 'wx')
+    const fileHandle = await fs.open(temporaryPath, 'wx', 0o600)
+    staged = true
     try {
       await fileHandle.writeFile(imageData)
       await fileHandle.sync()
@@ -195,14 +191,27 @@ export async function publishImage(
       }
       throw error
     })
-    if (latest?.isSymbolicLink() || latest?.isDirectory()) {
+    if (latest && !latest.isFile()) {
       throw new FileOperationError('Failed to save image file: Output path must be a regular file')
     }
+    buildPublishedImageResponse({
+      fileUri: target.fileUri,
+      fileName: target.fileName,
+      mimeType,
+      provider: options.provider,
+      model: options.model,
+      processingTime:
+        typeof options.processingTime === 'function'
+          ? options.processingTime()
+          : options.processingTime,
+    })
     options.signal.throwIfAborted()
     await fs.rename(temporaryPath, resolvedPath)
     return target
   } catch (error) {
-    await fs.rm(temporaryPath, { force: true })
+    if (staged) {
+      await fs.rm(temporaryPath, { force: true })
+    }
     throw error
   }
 }
