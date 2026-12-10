@@ -7,13 +7,15 @@ export interface NormalizedImage {
   readonly mimeType: ImageMimeType
 }
 
-interface OutputTarget {
+/** @public A MIME-bound target is preflighted before an upstream image call. */
+export interface OutputTarget {
   readonly filePath: string
   readonly fileUri: string
   readonly fileName: string
   readonly mimeType: ImageMimeType
 }
 
+/** @public Output targets are bound to a single provider/model request. */
 export interface OutputPlan {
   readonly directory: string
   readonly targets: Readonly<Partial<Record<ImageMimeType, OutputTarget>>>
