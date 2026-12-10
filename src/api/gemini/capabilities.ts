@@ -7,8 +7,7 @@ import { extractStatusCode, UpstreamImageError } from '../errorClassification.js
 import type { ImageJobPreflight, ImageProvider, ModelCapabilities } from '../imageClient.js'
 
 const THINKING_LEVELS = ['minimal', 'medium', 'high'] as const
-const IMAGE_SIZES = ['1K', '2K', '4K'] as const
-const ASPECT_RATIOS = [
+const STANDARD_ASPECT_RATIOS = [
   '1:1',
   '2:3',
   '3:2',
@@ -20,33 +19,78 @@ const ASPECT_RATIOS = [
   '16:9',
   '21:9',
 ] as const
+const PANORAMIC_ASPECT_RATIOS = [
+  '1:1',
+  '1:4',
+  '1:8',
+  '2:3',
+  '3:2',
+  '3:4',
+  '4:1',
+  '4:3',
+  '4:5',
+  '5:4',
+  '8:1',
+  '9:16',
+  '16:9',
+  '21:9',
+] as const
 const MAX_INLINE_REQUEST_BYTES = 20_000_000
 
-const imageOptions = {
-  imageSizes: IMAGE_SIZES,
-  aspectRatios: ASPECT_RATIOS,
-  outputFormats: ['png', 'jpeg'] as const,
-  responseMimeTypes: ['image/png', 'image/jpeg'] as const,
-  transparentBackground: true,
-  googleSearch: true,
-} as const
-
-const capabilities: ModelCapabilities = {
-  generate: imageOptions,
-  edit: {
-    ...imageOptions,
-    maxReferences: 14,
-    referenceMimeTypes: ['image/png', 'image/jpeg', 'image/webp'],
-  },
-  limits: {
-    maxRequestBodyBytes: MAX_INLINE_REQUEST_BYTES - 1,
-    maxReferenceBytes: 10 * 1024 * 1024,
-    maxTotalReferenceBytes: 32 * 1024 * 1024,
-  },
-  nativeOptions: {
-    thinkingLevel: { values: THINKING_LEVELS, defaultValue: 'medium' },
-  },
+interface GeminiCapabilityOptions {
+  readonly imageSizes: readonly string[]
+  readonly aspectRatios: readonly string[]
+  readonly googleSearch: boolean
+  readonly thinking: boolean
 }
+
+function geminiCapabilities(options: GeminiCapabilityOptions): ModelCapabilities {
+  const imageOptions = {
+    imageSizes: options.imageSizes,
+    aspectRatios: options.aspectRatios,
+    outputFormats: ['png', 'jpeg'] as const,
+    responseMimeTypes: ['image/png', 'image/jpeg'] as const,
+    transparentBackground: true,
+    googleSearch: options.googleSearch,
+  }
+  return {
+    generate: imageOptions,
+    edit: {
+      ...imageOptions,
+      maxReferences: 14,
+      referenceMimeTypes: ['image/png', 'image/jpeg', 'image/webp'],
+    },
+    limits: {
+      maxRequestBodyBytes: MAX_INLINE_REQUEST_BYTES - 1,
+      maxReferenceBytes: 10 * 1024 * 1024,
+      maxTotalReferenceBytes: 32 * 1024 * 1024,
+    },
+    nativeOptions: options.thinking
+      ? { thinkingLevel: { values: THINKING_LEVELS, defaultValue: 'medium' } }
+      : {},
+  }
+}
+
+// Nano Banana 3 / 3 Pro / 3.1 Flash Image / 2.1 support thinking and search;
+// 2.5 Flash Image is the 1K-only model with neither capability.
+const capabilities = geminiCapabilities({
+  imageSizes: ['1K', '2K', '4K'],
+  aspectRatios: STANDARD_ASPECT_RATIOS,
+  googleSearch: true,
+  thinking: true,
+})
+const capabilitiesFlash25 = geminiCapabilities({
+  imageSizes: ['1K'],
+  aspectRatios: STANDARD_ASPECT_RATIOS,
+  googleSearch: false,
+  thinking: false,
+})
+const capabilitiesFlash31 = geminiCapabilities({
+  imageSizes: ['1K', '2K', '4K'],
+  aspectRatios: PANORAMIC_ASPECT_RATIOS,
+  googleSearch: true,
+  thinking: true,
+})
 
 function classifyGeminiError(error: unknown): Error {
   if (error instanceof UpstreamImageError || error instanceof PublicImageError) {
@@ -88,7 +132,13 @@ function classifyGeminiError(error: unknown): Error {
 export const geminiImageProvider: ImageProvider = {
   id: 'gemini',
   defaultBaseUrl: 'https://generativelanguage.googleapis.com',
-  models: new Map([['gemini-nano-banana-3', capabilities]]),
+  models: new Map([
+    ['gemini-nano-banana-3', capabilities],
+    ['gemini-3-pro-image', capabilities],
+    ['gemini-3.1-flash-image', capabilitiesFlash31],
+    ['gemini-nano-banana-2.1', capabilitiesFlash31],
+    ['gemini-2.5-flash-image', capabilitiesFlash25],
+  ]),
   nativeVariables: { GEMINI_THINKING_LEVEL: 'thinkingLevel' },
   validateConfig(config: InstanceConfig): Result<void, ConfigError> {
     if (/[/\\?#\s]/u.test(config.model)) {
@@ -129,7 +179,9 @@ export const geminiImageProvider: ImageProvider = {
     const request = validated.data.request
     return Ok({
       model: config.model,
-      thinkingLevel: config.nativeOptions['thinkingLevel'],
+      ...(Object.hasOwn(boundCapabilities.nativeOptions, 'thinkingLevel') && {
+        thinkingLevel: config.nativeOptions['thinkingLevel'],
+      }),
       imageSize: request.imageSize ?? '1K',
       ...(request.aspectRatio && { aspectRatio: request.aspectRatio }),
       ...(request.outputFormat && { outputFormat: request.outputFormat }),

@@ -69,10 +69,12 @@ describe('Gemini REST image contract', () => {
   })
 
   interface RunOptions {
+    model?: string
     thinking?: string
     format?: 'png' | 'jpeg'
     search?: boolean
     transparent?: boolean
+    aspectRatio?: string
   }
 
   async function run(
@@ -83,7 +85,7 @@ describe('Gemini REST image contract', () => {
     const { geminiImageProvider } = await import('../capabilities.js')
     const binding = createImageProviderRegistry([geminiImageProvider]).bind({
       IMAGE_PROVIDER: 'gemini',
-      IMAGE_MODEL: 'gemini-nano-banana-3',
+      IMAGE_MODEL: options.model ?? 'gemini-nano-banana-3',
       IMAGE_API_KEY: 'test-gemini-key',
       IMAGE_API_BASE_URL: endpoint,
       ...(options.thinking && { GEMINI_THINKING_LEVEL: options.thinking }),
@@ -94,6 +96,7 @@ describe('Gemini REST image contract', () => {
       ...(options.format && { outputFormat: options.format }),
       ...(options.search && { useGoogleSearch: true }),
       ...(options.transparent && { transparentBackground: true }),
+      ...(options.aspectRatio && { aspectRatio: options.aspectRatio }),
     }
     const nativeParams = unwrapOrThrow(
       binding.preflight({
@@ -157,5 +160,59 @@ describe('Gemini REST image contract', () => {
   it('rejects a blocked response without publishing bytes', async () => {
     response = { promptFeedback: { blockReason: 'SAFETY' } }
     await expect(run('generate')).rejects.toMatchObject({ code: 'UPSTREAM_RESPONSE' })
+  })
+
+  it('binds all five current models without a profile', async () => {
+    const { geminiImageProvider } = await import('../capabilities.js')
+    const registry = createImageProviderRegistry([geminiImageProvider])
+    for (const model of [
+      'gemini-nano-banana-3',
+      'gemini-3-pro-image',
+      'gemini-3.1-flash-image',
+      'gemini-nano-banana-2.1',
+      'gemini-2.5-flash-image',
+    ]) {
+      const binding = registry.bind({
+        IMAGE_PROVIDER: 'gemini',
+        IMAGE_MODEL: model,
+        IMAGE_API_KEY: 'test-gemini-key',
+      })
+      expect(binding.config.capabilityProfile).toBe(model)
+    }
+  })
+
+  it('omits thinkingConfig and search tools for 2.5 Flash Image', async () => {
+    await run('generate', { model: 'gemini-2.5-flash-image' })
+    const body = expectRecord(calls[0]?.body, 'request body')
+    const config = expectRecord(readPath(body, 'generationConfig'), 'generationConfig')
+    expect(config['thinkingConfig']).toBeUndefined()
+    expect(readPath(config, 'imageConfig', 'imageSize')).toBe('1K')
+    expect(body['tools']).toBeUndefined()
+  })
+
+  it('accepts panoramic ratios on 3.1 Flash Image but not on 2.5 Flash Image', async () => {
+    const { geminiImageProvider } = await import('../capabilities.js')
+    const registry = createImageProviderRegistry([geminiImageProvider])
+    const base = {
+      IMAGE_PROVIDER: 'gemini',
+      IMAGE_API_KEY: 'test-gemini-key',
+      IMAGE_API_BASE_URL: endpoint,
+    }
+    const flash31 = registry.bind({ ...base, IMAGE_MODEL: 'gemini-3.1-flash-image' })
+    expect(
+      flash31.preflight({
+        request: { prompt: 'p', aspectRatio: '1:8' },
+        operation: 'generate',
+        referenceByteLengths: [],
+      }).success
+    ).toBe(true)
+    const flash25 = registry.bind({ ...base, IMAGE_MODEL: 'gemini-2.5-flash-image' })
+    expect(
+      flash25.preflight({
+        request: { prompt: 'p', aspectRatio: '1:8' },
+        operation: 'generate',
+        referenceByteLengths: [],
+      }).success
+    ).toBe(false)
   })
 })

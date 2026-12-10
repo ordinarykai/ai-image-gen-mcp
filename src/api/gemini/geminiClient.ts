@@ -29,9 +29,11 @@ function buildBody(job: ResolvedImageJob): Record<string, unknown> {
   }
   const generationConfig: Record<string, unknown> = {
     responseModalities: ['IMAGE'],
-    thinkingConfig: {
-      thinkingLevel: THINKING_LEVEL[String(params['thinkingLevel'])] ?? 'MEDIUM',
-    },
+    ...(params['thinkingLevel'] !== undefined && {
+      thinkingConfig: {
+        thinkingLevel: THINKING_LEVEL[String(params['thinkingLevel'])] ?? 'MEDIUM',
+      },
+    }),
     ...(Object.keys(imageConfig).length > 0 && { imageConfig }),
     ...(params['outputFormat'] !== undefined && {
       responseFormat: {
