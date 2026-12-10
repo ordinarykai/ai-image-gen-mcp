@@ -1,7 +1,7 @@
 import { IMAGE_REQUEST_TIMEOUT_MS } from '../types/image.js'
 import { PublicImageError } from '../utils/errors.js'
 
-const REQUEST_BUDGET_DEFAULTS = {
+const DEFAULTS = {
   maxActive: 2,
   maxActiveBytes: 32 * 1024 * 1024,
   maxRequestBytes: 32 * 1024 * 1024,
@@ -10,7 +10,7 @@ const REQUEST_BUDGET_DEFAULTS = {
   timeoutMs: IMAGE_REQUEST_TIMEOUT_MS,
 } as const
 
-export interface RequestBudgetOptions {
+interface BudgetOptions {
   readonly maxActive: number
   readonly maxActiveBytes: number
   readonly maxRequestBytes: number
@@ -19,224 +19,216 @@ export interface RequestBudgetOptions {
   readonly timeoutMs?: number
 }
 
+interface DeadlineOptions {
+  readonly signal?: AbortSignal
+  readonly timeoutMs?: number
+}
+
 export interface RequestLease {
   readonly signal: AbortSignal
-  release(): Promise<void>
+  release(): void
 }
 
-interface QueuedRequest {
+interface RequestReservation extends RequestLease {
+  admit(byteLength: number): Promise<RequestLease>
+}
+
+interface WaitingRequest {
   readonly byteLength: number
-  readonly controller: AbortController
-  readonly grant: (lease: RequestLease) => void
-  readonly reject: (error: Error) => void
-  readonly removeAbort: () => void
-  readonly timer: ReturnType<typeof setTimeout>
-  granted: boolean
-  released: boolean
+  grant(): void
+  reject(reason: unknown): void
 }
 
-export interface RequestBudgetSnapshot {
+interface BudgetSnapshot {
   readonly active: number
   readonly activeBytes: number
   readonly waiting: number
   readonly inFlight: number
 }
 
-/** Fair FIFO admission for image work and its aggregate reference-buffer budget. */
+function busy(): PublicImageError {
+  return new PublicImageError(
+    'BUSY',
+    'The image service is busy.',
+    'Wait briefly and submit the request again.'
+  )
+}
+
+/** Reserve before file metadata checks and admit before allocating reference buffers. */
 export class RequestBudget {
   private active = 0
   private activeBytes = 0
-  private readonly queue: QueuedRequest[] = []
+  private inFlight = 0
+  private readonly queue: WaitingRequest[] = []
 
-  constructor(private readonly options: RequestBudgetOptions = REQUEST_BUDGET_DEFAULTS) {
-    const values = [
+  constructor(private readonly options: BudgetOptions = DEFAULTS) {
+    const limits = [
       options.maxActive,
       options.maxActiveBytes,
       options.maxRequestBytes,
       options.maxWaiting,
       options.maxInFlight,
-      options.timeoutMs ?? REQUEST_BUDGET_DEFAULTS.timeoutMs,
+      options.timeoutMs ?? DEFAULTS.timeoutMs,
     ]
     if (
-      values.some((value) => !Number.isSafeInteger(value) || value < 0) ||
+      limits.some((value) => !Number.isSafeInteger(value) || value < 0) ||
       options.maxActive < 1 ||
-      options.maxRequestBytes < 1 ||
       options.maxInFlight < options.maxActive
     ) {
-      throw new RangeError('Request budget limits must be nonnegative safe integers.')
+      throw new RangeError('Invalid image request budget limits.')
     }
   }
 
-  snapshot(): RequestBudgetSnapshot {
+  snapshot(): BudgetSnapshot {
     return {
       active: this.active,
       activeBytes: this.activeBytes,
-      waiting: this.queue.filter((request) => !request.released).length,
-      inFlight: this.active + this.queue.filter((request) => !request.released).length,
+      waiting: this.queue.length,
+      inFlight: this.inFlight,
     }
   }
 
-  acquire(
-    byteLength: number,
-    options: { readonly signal?: AbortSignal; readonly timeoutMs?: number } = {}
-  ): Promise<RequestLease> {
-    if (
-      !Number.isSafeInteger(byteLength) ||
-      byteLength < 0 ||
-      byteLength > this.options.maxRequestBytes ||
-      byteLength > this.options.maxActiveBytes
-    ) {
-      return Promise.reject(
-        new PublicImageError(
-          'INPUT_LIMIT',
-          'Image references exceed the local resource budget.',
-          'Reduce the image count or compress the reference images.'
-        )
-      )
-    }
-    const { signal } = options
-    if (signal?.aborted) {
-      return Promise.reject(signal.reason)
-    }
-    const maxActive = Math.min(
-      this.options.maxActive,
-      Math.floor(this.options.maxActiveBytes / Math.max(byteLength, 1))
-    )
-    const canStartNow =
-      this.queue.length === 0 &&
-      this.active < maxActive &&
-      this.activeBytes + byteLength <= this.options.maxActiveBytes
-    if (
-      !canStartNow &&
-      (this.queue.length >= this.options.maxWaiting ||
-        this.active + this.queue.length >= this.options.maxInFlight)
-    ) {
-      return Promise.reject(
-        new PublicImageError(
-          'BUSY',
-          'The image service is busy.',
-          'Wait briefly and submit the request again.'
-        )
-      )
+  reserve(options: DeadlineOptions = {}): RequestReservation {
+    options.signal?.throwIfAborted()
+    if (this.inFlight >= this.options.maxInFlight) {
+      throw busy()
     }
     const timeoutMs = Math.min(
-      options.timeoutMs ?? this.options.timeoutMs ?? REQUEST_BUDGET_DEFAULTS.timeoutMs,
-      REQUEST_BUDGET_DEFAULTS.timeoutMs
+      options.timeoutMs ?? this.options.timeoutMs ?? DEFAULTS.timeoutMs,
+      DEFAULTS.timeoutMs
     )
     if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1) {
-      return Promise.reject(
-        new RangeError('Request deadlines must be between 1 and 300000 milliseconds.')
-      )
+      throw new RangeError('Invalid image request deadline.')
     }
 
-    return new Promise<RequestLease>((resolve, reject) => {
-      const controller = new AbortController()
-      let request: QueuedRequest
-      const onAbort = (): void => {
-        if (!request.granted) {
-          this.remove(request)
-          reject(signal?.reason)
-          this.pump()
-        } else if (!controller.signal.aborted) {
-          controller.abort(signal?.reason)
-        }
-      }
-      const removeAbort = (): void => signal?.removeEventListener('abort', onAbort)
-      const timer = setTimeout(() => {
-        const timeout = new PublicImageError(
-          'TIMEOUT',
-          'Image processing exceeded the request deadline.',
-          'Retry with fewer or smaller reference images.'
-        )
-        if (!request.granted) {
-          this.remove(request)
-          reject(timeout)
-          request.released = true
-          removeAbort()
-          this.pump()
-        } else {
-          controller.abort(timeout)
-        }
-      }, timeoutMs)
-      timer.unref?.()
-      request = {
-        byteLength,
-        controller,
-        grant: resolve,
-        reject,
-        removeAbort,
-        timer,
-        granted: false,
-        released: false,
-      }
-      signal?.addEventListener('abort', onAbort, { once: true })
-      this.queue.push(request)
-      this.pump()
-    })
-  }
+    this.inFlight += 1
+    const controller = new AbortController()
+    const forwardAbort = (): void => controller.abort(options.signal?.reason)
+    options.signal?.addEventListener('abort', forwardAbort, { once: true })
+    const timer = setTimeout(
+      () =>
+        controller.abort(
+          new PublicImageError(
+            'TIMEOUT',
+            'Image processing exceeded the request deadline.',
+            'Retry with fewer or smaller reference images.'
+          )
+        ),
+      timeoutMs
+    )
+    timer.unref()
 
-  private grant(
-    byteLength: number,
-    controller: AbortController,
-    removeAbort: () => void,
-    request: QueuedRequest | undefined
-  ): RequestLease {
-    this.active += 1
-    this.activeBytes += byteLength
+    let waiting: WaitingRequest | undefined
+    let activeBytes: number | undefined
     let released = false
-    return {
-      signal: controller.signal,
-      release: async (): Promise<void> => {
-        if (released) {
-          return
-        }
-        released = true
-        if (request) {
-          clearTimeout(request.timer)
-          request.removeAbort()
-          request.released = true
-        } else {
-          removeAbort()
-        }
-        this.active -= 1
-        this.activeBytes -= byteLength
+
+    const cancelWaiting = (): void => {
+      if (waiting) {
+        this.removeWaiter(waiting)
+        waiting.reject(controller.signal.reason)
+        waiting = undefined
         this.pump()
+      }
+    }
+    controller.signal.addEventListener('abort', cancelWaiting, { once: true })
+
+    const release = (): void => {
+      if (released) {
+        return
+      }
+      released = true
+      if (waiting) {
+        controller.abort()
+      }
+      clearTimeout(timer)
+      options.signal?.removeEventListener('abort', forwardAbort)
+      controller.signal.removeEventListener('abort', cancelWaiting)
+      this.inFlight -= 1
+      if (activeBytes !== undefined) {
+        this.active -= 1
+        this.activeBytes -= activeBytes
+      }
+      this.pump()
+    }
+
+    const lease: RequestLease = { signal: controller.signal, release }
+    return {
+      ...lease,
+      admit: async (byteLength): Promise<RequestLease> => {
+        controller.signal.throwIfAborted()
+        if (released || waiting || activeBytes !== undefined) {
+          throw new Error('The image request reservation cannot be admitted twice.')
+        }
+        this.validateBytes(byteLength)
+        return new Promise<RequestLease>((resolve, reject) => {
+          const request: WaitingRequest = {
+            byteLength,
+            grant: (): void => {
+              waiting = undefined
+              activeBytes = byteLength
+              this.active += 1
+              this.activeBytes += byteLength
+              resolve(lease)
+            },
+            reject,
+          }
+          if (this.queue.length === 0 && this.hasCapacity(byteLength)) {
+            request.grant()
+          } else if (this.queue.length >= this.options.maxWaiting) {
+            reject(busy())
+          } else {
+            waiting = request
+            this.queue.push(request)
+          }
+        })
       },
     }
   }
 
-  private remove(request: QueuedRequest): void {
+  async acquire(byteLength: number, options: DeadlineOptions = {}): Promise<RequestLease> {
+    this.validateBytes(byteLength)
+    const reservation = this.reserve(options)
+    try {
+      return await reservation.admit(byteLength)
+    } catch (error) {
+      reservation.release()
+      throw error
+    }
+  }
+
+  private validateBytes(byteLength: number): void {
+    const limit = Math.min(this.options.maxRequestBytes, this.options.maxActiveBytes)
+    if (!Number.isSafeInteger(byteLength) || byteLength < 0 || byteLength > limit) {
+      throw new PublicImageError(
+        'INPUT_LIMIT',
+        'Image references exceed the local resource budget.',
+        'Reduce the image count or compress the reference images.'
+      )
+    }
+  }
+
+  private hasCapacity(byteLength: number): boolean {
+    return (
+      this.active < this.options.maxActive &&
+      this.activeBytes + byteLength <= this.options.maxActiveBytes
+    )
+  }
+
+  private removeWaiter(request: WaitingRequest): void {
     const index = this.queue.indexOf(request)
     if (index >= 0) {
       this.queue.splice(index, 1)
     }
-    clearTimeout(request.timer)
-    request.removeAbort()
-    request.released = true
   }
 
   private pump(): void {
-    while (this.queue.length > 0) {
-      const request = this.queue[0]
-      if (!request || request.released) {
-        this.queue.shift()
-        continue
-      }
-      const possibleActive = Math.min(
-        this.options.maxActive,
-        Math.floor(this.options.maxActiveBytes / Math.max(request.byteLength, 1))
-      )
-      if (
-        this.active >= possibleActive ||
-        this.activeBytes + request.byteLength > this.options.maxActiveBytes
-      ) {
-        return
-      }
+    for (
+      let head = this.queue[0];
+      head && this.hasCapacity(head.byteLength);
+      head = this.queue[0]
+    ) {
       this.queue.shift()
-      request.granted = true
-      request.grant(
-        this.grant(request.byteLength, request.controller, request.removeAbort, request)
-      )
+      head.grant()
     }
   }
 }
