@@ -112,6 +112,7 @@ describe.each(PLATFORMS)('$id MCP loopback matrix', (platform) => {
   let status: number
   let image: Buffer
   let imageMimeType: 'image/png' | 'image/jpeg'
+  let geminiFinishReason: string | undefined
   const upstream = createServer(async (request, reply) => {
     const chunks: Buffer[] = []
     for await (const chunk of request) {
@@ -130,7 +131,12 @@ describe.each(PLATFORMS)('$id MCP loopback matrix', (platform) => {
       response = { error: { message: 'PRIVATE-UPSTREAM-BODY-MARKER' } }
     } else if (platform.id === 'gemini') {
       response = {
-        candidates: [{ content: { parts: [{ inlineData: { data, mimeType: imageMimeType } }] } }],
+        candidates: [
+          {
+            ...(geminiFinishReason !== undefined && { finishReason: geminiFinishReason }),
+            content: { parts: [{ inlineData: { data, mimeType: imageMimeType } }] },
+          },
+        ],
       }
     }
     reply.writeHead(status, { 'Content-Type': 'application/json' })
@@ -142,6 +148,7 @@ describe.each(PLATFORMS)('$id MCP loopback matrix', (platform) => {
     status = 200
     image = PNG
     imageMimeType = 'image/png'
+    geminiFinishReason = undefined
     outputDir = await mkdtemp(join(tmpdir(), 'platform-matrix-'))
     await new Promise<void>((done) => upstream.listen(0, '127.0.0.1', done))
     const address = upstream.address()
@@ -287,6 +294,31 @@ describe.each(PLATFORMS)('$id MCP loopback matrix', (platform) => {
     expect(readPath(parseToolPayload(failure), 'error', 'code')).toBe('INVALID_INPUT')
     expect(calls).toHaveLength(1)
   })
+
+  if (platform.id === 'gemini') {
+    it.each(['SAFETY', 'IMAGE_SAFETY', 'MAX_TOKENS'])(
+      'rejects a candidate ending with %s even when it contains a valid image',
+      async (finishReason) => {
+        geminiFinishReason = finishReason
+        const result = await instance().callTool('generate_image', { prompt: 'Draw a poster' })
+        expect(result.isError).toBe(true)
+        expect(readPath(parseToolPayload(result), 'error', 'code')).toBe('UPSTREAM_RESPONSE')
+        expect(calls).toHaveLength(1)
+        expect(await readdir(outputDir)).toEqual([])
+      }
+    )
+
+    it.each(['STOP', undefined])('saves a valid image with finish reason %s', async (reason) => {
+      geminiFinishReason = reason
+      const result = await instance().callTool('generate_image', {
+        prompt: 'Draw a poster',
+        fileName: 'poster',
+      })
+      expect(result.isError).toBe(false)
+      expect(calls).toHaveLength(1)
+      expect(await readFile(join(outputDir, 'poster.png'))).toEqual(PNG)
+    })
+  }
 
   it.runIf(platform.id === 'gemini')(
     'enforces the exact UTF-8 inline body boundary',

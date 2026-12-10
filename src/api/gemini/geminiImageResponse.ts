@@ -53,7 +53,7 @@ function readParts(candidate: unknown): unknown[] {
     return []
   }
   const reason = candidate['finishReason']
-  if (reason === 'IMAGE_SAFETY' || reason === 'MAX_TOKENS') {
+  if (reason !== undefined && reason !== 'STOP') {
     throw new UpstreamImageError('UPSTREAM_RESPONSE', 'Gemini stopped the image request.')
   }
   const content = candidate['content']

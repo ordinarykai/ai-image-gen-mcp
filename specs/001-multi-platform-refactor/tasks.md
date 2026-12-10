@@ -164,7 +164,7 @@ Phase 8 为串行收敛阶段，不参与故事并行；汇合点为 T042–T044
 
 ## Phase 12: Convergence
 
-- [ ] T074 HIGH — 在 `src/api/gemini/geminiImageResponse.ts` 校验候选的过滤及异常结束状态后再选取内联图像。以回环用例覆盖 `SAFETY` 带有效 PNG、正常 `STOP` 和兼容端点省略结束状态，验证过滤响应返回 `UPSTREAM_RESPONSE` 且不发布文件 per FR-010 / US2/AC3 / T026 / T046 (partial)
+- [X] T074 HIGH — 在 `src/api/gemini/geminiImageResponse.ts` 校验候选的过滤及异常结束状态后再选取内联图像。以回环用例覆盖 `SAFETY` 带有效 PNG、正常 `STOP` 和兼容端点省略结束状态，验证过滤响应返回 `UPSTREAM_RESPONSE` 且不发布文件 per FR-010 / US2/AC3 / T026 / T046 (partial)
 - [ ] T075 HIGH — 在 `src/api/seedream/capabilities.ts` 和 `src/api/seedream/seedreamImageClient.ts` 让合法透明编辑在省略 `outputFormat` 时仍发送原生 PNG 选项。保留普通调用的上游格式默认行为，同步 `docs/providers/seedream.md`，用回环上游验证实际请求及带透明信息的 PNG 文件 per FR-007 / US4/AC6 / T027 / T054 (partial)
 - [ ] T076 HIGH — 在 `src/business/inputValidator.ts` 和平台绑定中按所选模型的原生质量能力生成旧 `quality` 的迁移指引。OpenAI 指向 `OPENAI_IMAGE_QUALITY`，缺少原生质量选项的模型指引删除旧字段。覆盖 Gemini 2.5 Flash Image 和 Seedream，验证诊断简短且上游零调用 per FR-003 / US1/AC4 / T012 / T013 (partial)
 - [ ] T077 MEDIUM — 在 `src/business/fileManager.ts` 为参考图路径无法解析或预检阶段无法打开的情况提供序号、可公开的原因与具体改法。扩展 `src/server/__tests__/requestBoundaries.int.test.ts` 中第二张参考图缺失的回归，核对零上游调用、2 KiB 上限及路径和底层异常不进入结果 per FR-010 / US2/AC2 / T016 / T063 (partial)
