@@ -13,7 +13,6 @@ import type {
 import { MAX_IMAGE_SIZE } from '../types/image.js'
 import type { ImageOutputFormat, McpToolResponse } from '../types/mcp.js'
 import {
-  FileOperationError,
   InputValidationError,
   PublicImageError,
   ReferenceInputError,
@@ -61,7 +60,7 @@ function outputWriteError(cause?: unknown): PublicImageError {
 async function assertRegularOutputFile(filePath: string): Promise<void> {
   try {
     if (!(await fs.lstat(filePath)).isFile()) {
-      throw new FileOperationError('Failed to save image file: Output path must be a regular file')
+      throw outputWriteError()
     }
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
@@ -188,7 +187,7 @@ export async function publishImage(
     }
     checkActive()
     if ((await fs.stat(temporaryPath)).size !== imageData.length) {
-      throw new FileOperationError('Failed to save image file: Staged image is incomplete')
+      throw outputWriteError()
     }
     await assertRegularOutputFile(resolvedPath)
     const response = buildPublishedImageResponse({

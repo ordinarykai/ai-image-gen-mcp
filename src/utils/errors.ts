@@ -66,44 +66,6 @@ export class ReferenceInputError extends InputValidationError {
   }
 }
 
-export class FileOperationError extends BaseError {
-  readonly code = 'FILE_OPERATION_ERROR'
-
-  get suggestion(): string {
-    const message = this.message.toLowerCase()
-
-    if (
-      message.includes('permission') ||
-      message.includes('eacces') ||
-      message.includes('access denied')
-    ) {
-      return 'Check file and directory permissions for the output path'
-    }
-    if (message.includes('space') || message.includes('enospc') || message.includes('disk full')) {
-      return 'Free up disk space or choose a different output directory'
-    }
-    if (
-      message.includes('enoent') ||
-      message.includes('no such file') ||
-      message.includes('not found')
-    ) {
-      return 'Ensure the output directory exists and is accessible'
-    }
-    if (
-      message.includes('emfile') ||
-      message.includes('too many') ||
-      message.includes('file descriptor')
-    ) {
-      return 'Close unused files or restart the application to free file handles'
-    }
-    if (message.includes('readonly') || message.includes('read-only')) {
-      return 'Choose a writable directory for file output'
-    }
-
-    return 'Check file system permissions and available disk space'
-  }
-}
-
 export class ConfigError extends BaseError {
   readonly code = 'CONFIG_ERROR'
 

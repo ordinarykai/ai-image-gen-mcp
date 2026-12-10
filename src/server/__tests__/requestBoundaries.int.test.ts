@@ -353,6 +353,24 @@ describe('request and output boundaries', () => {
     expect(await readdir(outputDir)).toEqual(['image.png'])
   })
 
+  it('returns a short file error and cleans up when the staged image is incomplete', async () => {
+    const target = resolve(outputDir, 'image.png')
+    await writeFile(target, PNG_ALPHA)
+    const stat = fs.stat
+    vi.spyOn(fs, 'stat').mockImplementationOnce(async (path, options) => {
+      await fs.truncate(path, 1)
+      return stat(path, options)
+    })
+    const result = await impl.callTool('generate_image', { prompt: 'test', fileName: 'image.png' })
+    expect(errorCode(result)).toBe('FILE_WRITE_FAILED')
+    expect(readPath(parseToolPayload(result), 'error', 'suggestion')).toBe(
+      'Check the output directory, file type, and write permissions.'
+    )
+    expect(bound(result)).toBeLessThanOrEqual(2048)
+    expect(await readFile(target)).toEqual(PNG_ALPHA)
+    expect(await readdir(outputDir)).toEqual(['image.png'])
+  })
+
   it('includes queue and staging time and freezes processingTime before rename', async () => {
     let now = 0
     vi.spyOn(performance, 'now').mockImplementation(() => now)
