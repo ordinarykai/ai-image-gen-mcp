@@ -155,3 +155,125 @@ describe('OpenAI generation adapter HTTP contract', () => {
     expect(calls).toHaveLength(1)
   })
 })
+
+describe('OpenAI editing adapter HTTP contract', () => {
+  interface EditCall {
+    path: string | undefined
+    authorization: string | undefined
+    parts: {
+      name: string | undefined
+      filename: string | undefined
+      type: string | undefined
+      text: string
+    }[]
+  }
+  const calls: EditCall[] = []
+  let response: unknown
+  const upstream = createServer(async (request, reply) => {
+    const chunks: Buffer[] = []
+    for await (const chunk of request) {
+      chunks.push(Buffer.from(chunk))
+    }
+    const raw = Buffer.concat(chunks).toString('latin1')
+    const boundary = /boundary=(.+)$/mu.exec(request.headers['content-type'] ?? '')?.[1]?.trim()
+    const parts: EditCall['parts'] = []
+    if (boundary) {
+      for (const block of raw.split(`--${boundary}`)) {
+        if (!block.includes('Content-Disposition')) {
+          continue
+        }
+        const header = /Content-Disposition:\s*form-data;\s*([^\r\n]+)/iu.exec(block)?.[1] ?? ''
+        const name = /name="([^"]+)"/iu.exec(header)?.[1]
+        const filename = /filename="([^"]+)"/iu.exec(header)?.[1]
+        const type = /Content-Type:\s*([^\r\n]+)/iu.exec(block)?.[1]?.trim()
+        const text = block.slice(block.indexOf('\r\n\r\n') + 4).replace(/\r\n$/u, '')
+        parts.push({ name, filename, type, text })
+      }
+    }
+    calls.push({ path: request.url, authorization: request.headers.authorization, parts })
+    reply.writeHead(200, { 'Content-Type': 'application/json' })
+    reply.end(JSON.stringify(response))
+  })
+  let endpoint: string
+
+  beforeEach(async () => {
+    calls.length = 0
+    response = { data: [{ b64_json: png.toString('base64') }] }
+    await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', resolve))
+    const address = upstream.address()
+    if (!address || typeof address === 'string') {
+      throw new Error('Could not start loopback HTTP')
+    }
+    endpoint = `http://127.0.0.1:${address.port}/custom/v1`
+  })
+
+  afterEach(async () => {
+    await new Promise<void>((resolve) => upstream.close(() => resolve()))
+  })
+
+  it('sends ordered multipart references to the edits endpoint', async () => {
+    const first = png
+    const second = jpeg
+    const { openAIImageProvider } = await import('../capabilities.js')
+    const binding = createImageProviderRegistry([openAIImageProvider]).bind({
+      IMAGE_MODEL: 'gpt-image-2.6-flare',
+      IMAGE_API_KEY: 'test-openai-key',
+      IMAGE_API_BASE_URL: endpoint,
+    })
+    const request = { prompt: 'Edit in order', inputImagePaths: ['/a.png', '/b.jpg'] }
+    const nativeParams = unwrapOrThrow(
+      binding.preflight({
+        request,
+        operation: 'edit',
+        referenceByteLengths: [first.length, second.length],
+      })
+    )
+    await binding.execute({
+      prompt: request.prompt,
+      operation: 'edit',
+      nativeParams,
+      references: [
+        { data: first, mimeType: 'image/png' },
+        { data: second, mimeType: 'image/jpeg' },
+      ],
+      output: { directory: '.', targets: {} },
+      signal: AbortSignal.timeout(5000),
+    })
+    expect(calls).toHaveLength(1)
+    expect(calls[0]?.path).toBe('/custom/v1/images/edits')
+    expect(calls[0]?.authorization).toBe('Bearer test-openai-key')
+    const files = calls[0]?.parts.filter((part) => part.filename) ?? []
+    expect(files.map((part) => part.filename)).toEqual(['input-1.png', 'input-2.jpg'])
+    expect(files.map((part) => part.type)).toEqual(['image/png', 'image/jpeg'])
+    expect(calls[0]?.parts.some((part) => part.text === 'Edit in order')).toBe(true)
+  })
+
+  it('passes the abort signal to the edits endpoint', async () => {
+    const controller = new AbortController()
+    controller.abort()
+    const { openAIImageProvider } = await import('../capabilities.js')
+    const binding = createImageProviderRegistry([openAIImageProvider]).bind({
+      IMAGE_MODEL: 'gpt-image-2.6-flare',
+      IMAGE_API_KEY: 'test-openai-key',
+      IMAGE_API_BASE_URL: endpoint,
+    })
+    const nativeParams = unwrapOrThrow(
+      binding.preflight({
+        request: { prompt: 'Edit', inputImagePaths: ['/a.png'] },
+        operation: 'edit',
+        referenceByteLengths: [png.length],
+      })
+    )
+    await expect(
+      binding.execute({
+        prompt: 'Edit',
+        operation: 'edit',
+        nativeParams,
+        references: [{ data: png, mimeType: 'image/png' }],
+        output: { directory: '.', targets: {} },
+        signal: controller.signal,
+      })
+    ).rejects.toThrow()
+    expect(calls).toHaveLength(0)
+  })
+})
