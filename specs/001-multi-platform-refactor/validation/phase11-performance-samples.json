@@ -1,0 +1,163 @@
+{
+  "baselineRevision": "acdacd4",
+  "candidateRevision": "dae159e",
+  "node": "v22.23.4",
+  "machine": {
+    "platform": "win32",
+    "release": "10.0.26300",
+    "arch": "x64",
+    "cpu": "11th Gen Intel(R) Core(TM) i5-11300H @ 3.10GHz"
+  },
+  "model": "gpt-image-2.6-flare",
+  "quality": "low",
+  "fixtures": [
+    {
+      "name": "reference-1.png",
+      "bytes": 2097152,
+      "sha256": "306c6361ecf9d6294c592eb5c1b2401a00c600109d05d57d16792478cb9b3f1a"
+    },
+    {
+      "name": "reference-2.png",
+      "bytes": 2097152,
+      "sha256": "75876f87df5ad4123333366495196dd8bd65c267d84d31cf9fe334ff08eb65cf"
+    },
+    {
+      "name": "reference-3.png",
+      "bytes": 2097152,
+      "sha256": "4a4e7786d0bed30c5621c3713cded68901362d7eae9cfcad34cdc2a6f1b74484"
+    },
+    {
+      "name": "reference-4.png",
+      "bytes": 2097152,
+      "sha256": "2558db483bafe86bb2c56bb62a5260b8bf3fd31419183bad13d399e7c556e4c4"
+    },
+    {
+      "name": "reference-5.png",
+      "bytes": 2097152,
+      "sha256": "3494bc0d48468d75b440947a7efa8edde498699f42493e8cf58e457c2ddc13e1"
+    },
+    {
+      "name": "reference-6.png",
+      "bytes": 2097152,
+      "sha256": "16fe292fb3aef36887ac73175417559ec6a3f970bf10aa401044420290e9b883"
+    },
+    {
+      "name": "reference-7.png",
+      "bytes": 2097152,
+      "sha256": "5da254c8d36af39f036acad3717159989b5d138f1df940419f0516e6e58e6da4"
+    },
+    {
+      "name": "reference-8.png",
+      "bytes": 2097152,
+      "sha256": "f630359abf1f1233dff73869df1478b50a74fa97855da60734516389b5962ea6"
+    }
+  ],
+  "responseSha256": "451e0ca010c16f83dc2ff65c05274374dd72c2edf812a02c09134145bbf8ab9d",
+  "baseline": {
+    "version": "0.21.0",
+    "entrySha256": "d3a1773e270a718198d6b7887dede7f89eff7ee147b9db630fdc2829fc9d6fcc",
+    "groups": {
+      "1": {
+        "peakRssMedian": 149614592,
+        "coldStartMedian": 273.0462500000003,
+        "p50Ms": 230.3791999999994,
+        "p95Ms": 299.9514999999999,
+        "success": 10,
+        "total": 10,
+        "samples": [
+          {"success":1,"total":1,"coldStartMs":348.30340000000007,"durationMs":299.9586999999999,"peakRss":148811776,"sampledPeakRss":140361728,"waitMs":null,"calls":[{"success":true,"latencyMs":299.9514999999999}],"upstream":[{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]},
+          {"success":1,"total":1,"coldStartMs":274.7487000000001,"durationMs":231.62869999999975,"peakRss":156360704,"sampledPeakRss":155869184,"waitMs":null,"calls":[{"success":true,"latencyMs":231.62350000000015}],"upstream":[{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]},
+          {"success":1,"total":1,"coldStartMs":374.59020000000055,"durationMs":226.9389000000001,"peakRss":149352448,"sampledPeakRss":147136512,"waitMs":null,"calls":[{"success":true,"latencyMs":226.9317000000001}],"upstream":[{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]},
+          {"success":1,"total":1,"coldStartMs":273.53189999999995,"durationMs":227.72680000000037,"peakRss":149377024,"sampledPeakRss":140972032,"waitMs":null,"calls":[{"success":true,"latencyMs":227.72210000000086}],"upstream":[{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]},
+          {"success":1,"total":1,"coldStartMs":260.20910000000003,"durationMs":227.07860000000073,"peakRss":149463040,"sampledPeakRss":140984320,"waitMs":null,"calls":[{"success":true,"latencyMs":227.07539999999972}],"upstream":[{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]},
+          {"success":1,"total":1,"coldStartMs":279.163700000001,"durationMs":243.91319999999905,"peakRss":149225472,"sampledPeakRss":140820480,"waitMs":null,"calls":[{"success":true,"latencyMs":243.90840000000026}],"upstream":[{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]},
+          {"success":1,"total":1,"coldStartMs":262.41069999999854,"durationMs":230.38260000000082,"peakRss":149766144,"sampledPeakRss":147308544,"waitMs":null,"calls":[{"success":true,"latencyMs":230.3791999999994}],"upstream":[{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]},
+          {"success":1,"total":1,"coldStartMs":272.5606000000007,"durationMs":242.9421000000002,"peakRss":157392896,"sampledPeakRss":157102080,"waitMs":null,"calls":[{"success":true,"latencyMs":242.9377999999997}],"upstream":[{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]},
+          {"success":1,"total":1,"coldStartMs":270.7569999999978,"durationMs":231.66730000000098,"peakRss":157061120,"sampledPeakRss":156762112,"waitMs":null,"calls":[{"success":true,"latencyMs":231.66040000000066}],"upstream":[{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]},
+          {"success":1,"total":1,"coldStartMs":254.84990000000107,"durationMs":224.95160000000033,"peakRss":156930048,"sampledPeakRss":156659712,"waitMs":null,"calls":[{"success":true,"latencyMs":224.9478999999992}],"upstream":[{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]}
+        ]
+      },
+      "4": {
+        "peakRssMedian": 357459968,
+        "coldStartMedian": 267.42245000000094,
+        "p50Ms": 341.61860000000024,
+        "p95Ms": 901.3192999999992,
+        "success": 40,
+        "total": 40,
+        "samples": [
+          {"success":4,"total":4,"coldStartMs":258.91779999999994,"durationMs":343.5228000000002,"peakRss":352985088,"sampledPeakRss":352149504,"waitMs":null,"calls":[{"success":true,"latencyMs":343.25469999999996},{"success":true,"latencyMs":341.61860000000024},{"success":true,"latencyMs":341.09929999999986},{"success":true,"latencyMs":343.51969999999983}],"upstream":[{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]},
+          {"success":4,"total":4,"coldStartMs":262.7479000000003,"durationMs":324.27130000000034,"peakRss":359747584,"sampledPeakRss":356511744,"waitMs":null,"calls":[{"success":true,"latencyMs":322.4417000000003},{"success":true,"latencyMs":324.09060000000045},{"success":true,"latencyMs":324.2635},{"success":true,"latencyMs":324.2029000000002}],"upstream":[{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]},
+          {"success":4,"total":4,"coldStartMs":315.16690000000017,"durationMs":324.27869999999984,"peakRss":358215680,"sampledPeakRss":349847552,"waitMs":null,"calls":[{"success":true,"latencyMs":324.27570000000014},{"success":true,"latencyMs":324.1760999999997},{"success":true,"latencyMs":323.77199999999993},{"success":true,"latencyMs":323.59490000000005}],"upstream":[{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]},
+          {"success":4,"total":4,"coldStartMs":268.34889999999905,"durationMs":341.91250000000036,"peakRss":362446848,"sampledPeakRss":351875072,"waitMs":null,"calls":[{"success":true,"latencyMs":328.6703000000016},{"success":true,"latencyMs":328.6245000000017},{"success":true,"latencyMs":328.5089000000007},{"success":true,"latencyMs":341.90960000000086}],"upstream":[{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]},
+          {"success":4,"total":4,"coldStartMs":266.8261000000002,"durationMs":598.7850000000017,"peakRss":355897344,"sampledPeakRss":345260032,"waitMs":null,"calls":[{"success":true,"latencyMs":598.7297000000017},{"success":true,"latencyMs":598.7821000000004},{"success":true,"latencyMs":598.5597000000016},{"success":true,"latencyMs":598.6379000000015}],"upstream":[{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]},
+          {"success":4,"total":4,"coldStartMs":255.72159999999894,"durationMs":333.17169999999896,"peakRss":364888064,"sampledPeakRss":360099840,"waitMs":null,"calls":[{"success":true,"latencyMs":331.6301000000003},{"success":true,"latencyMs":331.3161},{"success":true,"latencyMs":331.8668999999991},{"success":true,"latencyMs":333.15869999999995}],"upstream":[{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]},
+          {"success":4,"total":4,"coldStartMs":354.34850000000006,"durationMs":902.5420000000013,"peakRss":348282880,"sampledPeakRss":341983232,"waitMs":null,"calls":[{"success":true,"latencyMs":901.3192999999992},{"success":true,"latencyMs":902.5378999999994},{"success":true,"latencyMs":900.8924000000006},{"success":true,"latencyMs":902.4177000000018}],"upstream":[{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]},
+          {"success":4,"total":4,"coldStartMs":350.0512000000017,"durationMs":585.2131000000008,"peakRss":354217984,"sampledPeakRss":335290368,"waitMs":null,"calls":[{"success":true,"latencyMs":582.3964999999989},{"success":true,"latencyMs":582.3977000000014},{"success":true,"latencyMs":585.2092000000011},{"success":true,"latencyMs":582.398000000001}],"upstream":[{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]},
+          {"success":4,"total":4,"coldStartMs":268.01880000000165,"durationMs":345.3734000000004,"peakRss":356704256,"sampledPeakRss":348295168,"waitMs":null,"calls":[{"success":true,"latencyMs":338.807499999999},{"success":true,"latencyMs":345.36829999999827},{"success":true,"latencyMs":337.79109999999855},{"success":true,"latencyMs":337.9328999999998}],"upstream":[{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]},
+          {"success":4,"total":4,"coldStartMs":250.28859999999986,"durationMs":378.9024000000027,"peakRss":374808576,"sampledPeakRss":374800384,"waitMs":null,"calls":[{"success":true,"latencyMs":378.8117999999995},{"success":true,"latencyMs":378.44880000000194},{"success":true,"latencyMs":378.89890000000014},{"success":true,"latencyMs":377.9436999999998}],"upstream":[{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778952,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]}
+        ]
+      }
+    },
+    "coldStartMedian": 269.5529499999984
+  },
+  "candidate": {
+    "version": "0.21.0",
+    "entrySha256": "33cbf9558a0062ba47970a2726b55b9b25e1e2643360774e79d13d3c83018a82",
+    "groups": {
+      "1": {
+        "peakRssMedian": 97069056,
+        "coldStartMedian": 276.9660499999991,
+        "p50Ms": 234.38709999999992,
+        "p95Ms": 259.57860000000073,
+        "success": 10,
+        "total": 10,
+        "samples": [
+          {"success":1,"total":1,"coldStartMs":316.0144,"durationMs":240.3778000000002,"peakRss":97312768,"sampledPeakRss":97189888,"waitMs":[0],"calls":[{"success":true,"latencyMs":240.3719000000001}],"upstream":[{"bytes":16778742,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]},
+          {"success":1,"total":1,"coldStartMs":266.36630000000014,"durationMs":252.70199999999977,"peakRss":96714752,"sampledPeakRss":96575488,"waitMs":[0],"calls":[{"success":true,"latencyMs":252.69699999999966}],"upstream":[{"bytes":16778742,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]},
+          {"success":1,"total":1,"coldStartMs":263.8845000000001,"durationMs":224.54019999999946,"peakRss":96886784,"sampledPeakRss":96333824,"waitMs":[0],"calls":[{"success":true,"latencyMs":224.52049999999963}],"upstream":[{"bytes":16778742,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]},
+          {"success":1,"total":1,"coldStartMs":265.5517999999993,"durationMs":217.29000000000087,"peakRss":97472512,"sampledPeakRss":97247232,"waitMs":[0],"calls":[{"success":true,"latencyMs":217.28700000000026}],"upstream":[{"bytes":16778742,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]},
+          {"success":1,"total":1,"coldStartMs":297.5715,"durationMs":255.6231000000007,"peakRss":97382400,"sampledPeakRss":96784384,"waitMs":[0],"calls":[{"success":true,"latencyMs":255.6200000000008}],"upstream":[{"bytes":16778742,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]},
+          {"success":1,"total":1,"coldStartMs":346.4401000000016,"durationMs":243.39280000000144,"peakRss":97034240,"sampledPeakRss":96854016,"waitMs":[0],"calls":[{"success":true,"latencyMs":243.38920000000144}],"upstream":[{"bytes":16778742,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]},
+          {"success":1,"total":1,"coldStartMs":276.9896000000008,"durationMs":259.5818999999974,"peakRss":97218560,"sampledPeakRss":96661504,"waitMs":[0],"calls":[{"success":true,"latencyMs":259.57860000000073}],"upstream":[{"bytes":16778727,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]},
+          {"success":1,"total":1,"coldStartMs":281.5023000000001,"durationMs":222.5119999999988,"peakRss":96800768,"sampledPeakRss":96645120,"waitMs":[0],"calls":[{"success":true,"latencyMs":222.5086999999985}],"upstream":[{"bytes":16778727,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]},
+          {"success":1,"total":1,"coldStartMs":276.9424999999974,"durationMs":234.39029999999912,"peakRss":97103872,"sampledPeakRss":96923648,"waitMs":[0],"calls":[{"success":true,"latencyMs":234.38709999999992}],"upstream":[{"bytes":16778727,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]},
+          {"success":1,"total":1,"coldStartMs":273.22030000000086,"durationMs":215.1981999999989,"peakRss":96911360,"sampledPeakRss":96780288,"waitMs":[0],"calls":[{"success":true,"latencyMs":215.195499999998}],"upstream":[{"bytes":16778727,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]}
+        ]
+      },
+      "4": {
+        "peakRssMedian": 163280896,
+        "coldStartMedian": 266.821449999999,
+        "p50Ms": 335.4265999999998,
+        "p95Ms": 442.09490000000005,
+        "success": 40,
+        "total": 40,
+        "samples": [
+          {"success":4,"total":4,"coldStartMs":265.88459999999986,"durationMs":354.73369999999977,"peakRss":163254272,"sampledPeakRss":162459648,"waitMs":[0,0,252.6973,255.4032],"calls":[{"success":true,"latencyMs":347.7835},{"success":true,"latencyMs":271.8293999999996},{"success":true,"latencyMs":269.9231999999997},{"success":true,"latencyMs":354.72379999999976}],"upstream":[{"bytes":16778742,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778727,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778742,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778742,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]},
+          {"success":4,"total":4,"coldStartMs":266.1886999999997,"durationMs":370.51590000000033,"peakRss":163131392,"sampledPeakRss":163004416,"waitMs":[0,0,237.3904,265.7119],"calls":[{"success":true,"latencyMs":370.5042000000003},{"success":true,"latencyMs":254.14099999999962},{"success":true,"latencyMs":281.4876999999997},{"success":true,"latencyMs":313.0493999999999}],"upstream":[{"bytes":16778727,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778742,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778742,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778727,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]},
+          {"success":4,"total":4,"coldStartMs":272.22979999999916,"durationMs":342.6880000000001,"peakRss":163553280,"sampledPeakRss":162557952,"waitMs":[0,0,252.1101,255.1617],"calls":[{"success":true,"latencyMs":342.6848999999993},{"success":true,"latencyMs":335.4265999999998},{"success":true,"latencyMs":271.1172999999999},{"success":true,"latencyMs":269.4263999999994}],"upstream":[{"bytes":16778742,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778742,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778727,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778742,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]},
+          {"success":4,"total":4,"coldStartMs":265.52050000000054,"durationMs":416.71779999999853,"peakRss":163405824,"sampledPeakRss":162816000,"waitMs":[0,0,312.66159999999996,323.87],"calls":[{"success":true,"latencyMs":416.7149999999983},{"success":true,"latencyMs":412.1459999999988},{"success":true,"latencyMs":336.66059999999925},{"success":true,"latencyMs":346.27419999999984}],"upstream":[{"bytes":16778727,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778742,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778727,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778742,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]},
+          {"success":4,"total":4,"coldStartMs":349.2569999999996,"durationMs":411.8173000000006,"peakRss":163074048,"sampledPeakRss":157683712,"waitMs":[0,0,261.81449999999995,265.208],"calls":[{"success":true,"latencyMs":279.3927999999996},{"success":true,"latencyMs":281.4847000000009},{"success":true,"latencyMs":411.79869999999937},{"success":true,"latencyMs":389.0123999999996}],"upstream":[{"bytes":16778742,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778742,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778727,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778742,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]},
+          {"success":4,"total":4,"coldStartMs":267.4541999999983,"durationMs":336.1626000000015,"peakRss":163209216,"sampledPeakRss":162275328,"waitMs":[0,0,239.73810000000003,245.96869999999998],"calls":[{"success":true,"latencyMs":257.5983000000015},{"success":true,"latencyMs":328.71520000000055},{"success":true,"latencyMs":336.15910000000076},{"success":true,"latencyMs":262.5591000000004}],"upstream":[{"bytes":16778742,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778742,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778712,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778742,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]},
+          {"success":4,"total":4,"coldStartMs":405.90110000000277,"durationMs":464.8161999999975,"peakRss":163307520,"sampledPeakRss":163160064,"waitMs":[0,0,341.54599999999994,348.21750000000003],"calls":[{"success":true,"latencyMs":361.0803999999989},{"success":true,"latencyMs":452.1215000000011},{"success":true,"latencyMs":464.8125},{"success":true,"latencyMs":365.549500000001}],"upstream":[{"bytes":16778727,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778742,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778727,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778742,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]},
+          {"success":4,"total":4,"coldStartMs":264.6805999999997,"durationMs":442.10210000000006,"peakRss":163631104,"sampledPeakRss":158298112,"waitMs":[0,0,237.7867,251.30799999999996],"calls":[{"success":true,"latencyMs":442.09490000000005},{"success":true,"latencyMs":260.83929999999964},{"success":true,"latencyMs":269.54129999999714},{"success":true,"latencyMs":402.4511999999995}],"upstream":[{"bytes":16778727,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778742,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778742,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778742,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]},
+          {"success":4,"total":4,"coldStartMs":295.0709999999999,"durationMs":355.11309999999867,"peakRss":163569664,"sampledPeakRss":162672640,"waitMs":[0,0,248.50029999999998,250.62139999999994],"calls":[{"success":true,"latencyMs":264.91989999999714},{"success":true,"latencyMs":266.4207999999999},{"success":true,"latencyMs":345.77929999999833},{"success":true,"latencyMs":355.10899999999674}],"upstream":[{"bytes":16778727,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778742,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778742,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778727,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]},
+          {"success":4,"total":4,"coldStartMs":259.27140000000145,"durationMs":355.3868000000002,"peakRss":163221504,"sampledPeakRss":162553856,"waitMs":[0,0,251.71710000000002,258.7518],"calls":[{"success":true,"latencyMs":269.03039999999964},{"success":true,"latencyMs":355.3834999999999},{"success":true,"latencyMs":274.3938999999991},{"success":true,"latencyMs":326.1087000000007}],"upstream":[{"bytes":16778742,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778727,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778742,"model":"gpt-image-2.6-flare","quality":"low","valid":true},{"bytes":16778727,"model":"gpt-image-2.6-flare","quality":"low","valid":true}]}
+        ]
+      }
+    },
+    "coldStartMedian": 272.72505
+  },
+  "allRequestsSucceeded": true,
+  "observedEveryAdmission": true,
+  "thresholds": {
+    "singlePeakRss": 1,
+    "concurrentPeakRss": 0.8,
+    "coldStart": 1.1
+  },
+  "ratios": {
+    "singlePeakRss": 0.6487940427628878,
+    "concurrentPeakRss": 0.4567809282632734,
+    "coldStart": 1.011768003280994
+  },
+  "verdict": "PASS"
+}

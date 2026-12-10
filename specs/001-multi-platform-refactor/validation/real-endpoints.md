@@ -59,7 +59,7 @@
 
 ## 本地回环与真实 stdio 已覆盖（补充）
 
-- 三个平台各自绑定到显式模型，`tools/list` 只声明绑定能力支持的参数；直接提示词保留原文；每条成功恰有一次图像请求、零次文字请求，返回不超过 2 KiB。
+- [三平台矩阵](../../../src/server/__tests__/byteplusSeedreamProvider.int.test.ts) 为 OpenAI、Gemini 和 Seedream 各运行真实 CLI 子进程，分别验证文生图、单图编辑及有序多图编辑。每个用例核对 `tools/list`、认证、模型绑定、提示词原文、参考图顺序和可打开的结果文件。每条成功恰有一次图像请求、零次文字请求，返回不超过 2 KiB。
 - 缺失/冲突配置和旧输入在访问上游前被拒绝；真实 stdio 子进程握手、`tools/list` 与 `tools/call` 回归通过（见测试与 `performance-comparison.json`）。
 
 具备已开通付费层的 Gemini 凭证与交互式宿主后，按上文“仍待验证”逐项补入本文并将对应状态改为“已验证”。

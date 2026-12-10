@@ -3,6 +3,8 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildGeminiBody } from '../../api/gemini/geminiRequest.js'
 import { grayscalePngFixture, imageFixture } from '../../tests/helpers/imageFixtures.js'
@@ -20,9 +22,14 @@ import { createMCPServer } from '../mcpServer.js'
 const PNG = imageFixture('png')
 const REFERENCES = [PNG, imageFixture('png-alpha')]
 const PLATFORMS = [
-  { id: 'openai', model: 'gpt-image-2.6-flare', path: '/custom/v1' },
-  { id: 'gemini', model: 'gemini-nano-banana-3', path: '/custom' },
-  { id: 'seedream', model: 'dola-seedream-5-0-pro-260628', path: '/custom/api/v3' },
+  { id: 'openai', model: 'gpt-image-2.6-flare', path: '/custom/v1', maxReferences: 16 },
+  { id: 'gemini', model: 'gemini-nano-banana-3', path: '/custom', maxReferences: 14 },
+  {
+    id: 'seedream',
+    model: 'dola-seedream-5-0-pro-260628',
+    path: '/custom/api/v3',
+    maxReferences: 10,
+  },
 ] as const
 
 type Platform = (typeof PLATFORMS)[number]
@@ -40,6 +47,19 @@ function endpointFor(platform: Platform, edits: boolean): string {
   }
   const route = platform.id === 'openai' && edits ? 'edits' : 'generations'
   return `${platform.path}/images/${route}`
+}
+
+async function checkStdioTools(client: Client, platform: Platform): Promise<void> {
+  const { tools } = await client.listTools()
+  expect(tools.map((tool) => tool.name)).toEqual(['generate_image'])
+  const properties = tools[0]?.inputSchema.properties
+  expect(properties?.['outputFormat']).toMatchObject({ enum: ['png', 'jpeg'] })
+  expect(properties?.['inputImagePaths']).toMatchObject({ maxItems: platform.maxReferences })
+  if (platform.id === 'gemini') {
+    expect(properties?.['useGoogleSearch']).toMatchObject({ type: 'boolean' })
+  } else {
+    expect(properties?.['useGoogleSearch']).toBeUndefined()
+  }
 }
 
 async function checkImageRequest(
@@ -137,19 +157,19 @@ describe.each(PLATFORMS)('$id MCP loopback matrix', (platform) => {
     await rm(outputDir, { recursive: true, force: true })
   })
 
+  function instanceEnv(): Record<string, string> {
+    return {
+      IMAGE_PROVIDER: platform.id,
+      IMAGE_MODEL: platform.model,
+      IMAGE_API_KEY: 'test-key',
+      IMAGE_API_BASE_URL: endpoint,
+      IMAGE_OUTPUT_DIR: outputDir,
+    }
+  }
+
   function instance(): ReturnType<typeof createMCPServer> {
     const registry = createProductionImageProviderRegistry()
-    return createMCPServer(
-      {},
-      registry.bind({
-        IMAGE_PROVIDER: platform.id,
-        IMAGE_MODEL: platform.model,
-        IMAGE_API_KEY: 'test-key',
-        IMAGE_API_BASE_URL: endpoint,
-        IMAGE_OUTPUT_DIR: outputDir,
-      }),
-      registry
-    )
+    return createMCPServer({}, registry.bind(instanceEnv()), registry)
   }
 
   it.each([
@@ -163,7 +183,7 @@ describe.each(PLATFORMS)('$id MCP loopback matrix', (platform) => {
       '  Image 1 is the main poster. Replace only its title with "春日限定". Image 2 is a reference for the lettering and colours. Preserve the logo, background and other text.  ',
     ],
   ])(
-    'sends one image request with %i ordered references and saves the returned bytes',
+    'uses real stdio to send one image request with %i ordered references and save the returned bytes',
     async (count, prompt) => {
       const refs = REFERENCES.slice(0, count)
       const paths = await Promise.all(
@@ -173,22 +193,42 @@ describe.each(PLATFORMS)('$id MCP loopback matrix', (platform) => {
           return path
         })
       )
-      const result = await instance().callTool('generate_image', {
-        prompt,
-        fileName: 'poster',
-        ...(paths.length > 0 && { inputImagePaths: paths }),
+      const transport = new StdioClientTransport({
+        command: process.execPath,
+        args: ['dist/index.js'],
+        cwd: fileURLToPath(new URL('../../..', import.meta.url)),
+        env: instanceEnv(),
+        stderr: 'pipe',
       })
-      expect(result.isError).toBe(false)
-      expect(calls).toHaveLength(1)
-      const call = expectDefined(calls[0], 'image request')
-      expect(call.authorization).toBe(platform.id === 'gemini' ? undefined : 'Bearer test-key')
-      expect(call.apiKey).toBe(platform.id === 'gemini' ? 'test-key' : undefined)
-      await checkImageRequest(platform, call, prompt, refs)
-      const payload = parseToolPayload(result)
-      expect(readPath(payload, 'metadata', 'provider')).toBe(platform.id)
-      expect(readPath(payload, 'metadata', 'model')).toBe(platform.model)
-      const uri = expectString(readPath(payload, 'resource', 'uri'), 'resource URI')
-      expect(await readFile(fileURLToPath(uri))).toEqual(PNG)
+      const client = new Client({ name: 'stdio-platform-matrix', version: '1.0.0' })
+      try {
+        await client.connect(transport)
+        await checkStdioTools(client, platform)
+        expect(calls).toHaveLength(0)
+        const result = await client.callTool({
+          name: 'generate_image',
+          arguments: {
+            prompt,
+            fileName: 'poster',
+            ...(paths.length > 0 && { inputImagePaths: paths }),
+          },
+        })
+        expect(result.isError).toBe(false)
+        expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThanOrEqual(2048)
+        expect(calls).toHaveLength(1)
+        const call = expectDefined(calls[0], 'image request')
+        expect(call.authorization).toBe(platform.id === 'gemini' ? undefined : 'Bearer test-key')
+        expect(call.apiKey).toBe(platform.id === 'gemini' ? 'test-key' : undefined)
+        await checkImageRequest(platform, call, prompt, refs)
+        const payload = parseToolPayload(result)
+        expect(readPath(payload, 'metadata', 'provider')).toBe(platform.id)
+        expect(readPath(payload, 'metadata', 'model')).toBe(platform.model)
+        const uri = expectString(readPath(payload, 'resource', 'uri'), 'resource URI')
+        expect(fileURLToPath(uri)).toBe(join(outputDir, 'poster.png'))
+        expect(await readFile(fileURLToPath(uri))).toEqual(PNG)
+      } finally {
+        await client.close()
+      }
     }
   )
 

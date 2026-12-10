@@ -17,11 +17,11 @@ pnpm run check:all
 
 ## 本地验收
 
-实现阶段复用和更新现有的边界测试，将三个发布平台接到同一矩阵。以下命令从完整检查中单独运行服务端验收，覆盖真实 stdio 握手和模拟 HTTP。
+以下命令从完整检查中单独运行服务端验收。三平台矩阵先编译 CLI，再用真实 stdio 子进程连接回环 HTTP 上游。矩阵覆盖握手、工具能力、文本生图、单图编辑、有序多图编辑和打开保存的文件。
 
 ```sh
 pnpm run build
-pnpm exec vitest run src/server/__tests__ src/business/__tests__ src/utils/__tests__/config.test.ts
+pnpm exec vitest run src/__tests__ src/server/__tests__ src/business/__tests__ src/utils/__tests__/config.test.ts
 ```
 
 | 场景 | 输入和预期 |
