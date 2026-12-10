@@ -48,7 +48,7 @@ description: 多平台生图服务重构的实施任务
 - [X] T019 [US2] 在 `src/business/fileManager.ts` 和 `src/types/image.ts` 实现有序参考图元数据预检与获准后的固定预算读取。使用打开句柄记录身份及大小，准入后重新打开并核对身份、大小、实际 MIME、必要的 alpha 信息和 EOF，关闭所有句柄。实现 `data-model.md` 中的 `ReferenceDescriptor.输入序号`、`ReferenceDescriptor.绝对路径`、`ReferenceDescriptor.允许的 MIME`、`ReferenceDescriptor.文件身份`、`ReferenceDescriptor.byteLength` 和 `ResolvedImageJob.有序引用`。T016 先落地。
 - [X] T020 [US2] 在 `src/api/inputImages.ts` 复用并调整 `measureInlineImageRequest`，允许基于描述符在读图和编码之前按真实 UTF-8 信封估算内联请求大小。把平台参考图限制交给绑定的能力和平台适配器，移除公共模块的平台分支。落实 `data-model.md` 中的 `ReferenceDescriptor.byteLength`、`ModelCapabilities.参考图计数及 MIME` 和 `ModelCapabilities.输入和响应上限`。依赖 T019。
 - [X] T021 [US2] 在 `src/server/mcpServer.ts` 完成从在途名额、文件和 URI 预检、元数据等待、双预算准入、有序读取、执行到清理的生命周期。将选项和已知预算冲突挡在大块分配及上游调用之前。输出超限、写入失败、排队取消、上游取消和 MCP 通知按合同结束。为基准提供队列等待观测点。落实 `data-model.md` 中的 `ResolvedImageJob.有序引用`、`ResolvedImageJob.输出计划`、`ResolvedImageJob.AbortSignal`、`ImageBudget.活动原始参考字节` 和 `ImageBudget.请求截止时间`。完成 T016–T020 后，先以可编辑的模拟适配器验证公共生命周期，再用 T025 的 OpenAI 编辑路径复跑现有 HTTP 取消回归。
-- [ ] T022 [P] [US2] 在 `src/tests/measureImageMcp.mjs` 按[验证指南](quickstart.md)实现双构建入口的独立 MCP 子进程基准，生成合法固定 PNG，回环上游完整消费 multipart。记录单次及四次并发编辑、冷启动、子进程 RSS、成功数、排队、总耗时、p50/p95、版本和夹具哈希，保留原始样本，以审计版队列指标不可用的约定输出结果。正式复测见 T040。
+- [X] T022 [P] [US2] 在 `src/tests/measureImageMcp.mjs` 按[验证指南](quickstart.md)实现双构建入口的独立 MCP 子进程基准，生成合法固定 PNG，回环上游完整消费 multipart。记录单次及四次并发编辑、冷启动、子进程 RSS、成功数、排队、总耗时、p50/p95、版本和夹具哈希，保留原始样本，以审计版队列指标不可用的约定输出结果。正式复测见 T040。
 
 ## Phase 5 — US4 用准备好的提示词生成或编辑（P1）
 
@@ -83,8 +83,8 @@ description: 多平台生图服务重构的实施任务
 - [X] T037 [P] 从 `src/index.ts`、`src/__tests__/index.test.ts` 和 `src/types/mcp.ts` 清除旧 `skills` CLI 分支、已废弃的库导出、未生效的 `defaultOutputDir` 与相应旧断言。保留 CLI 入口、惰性加载和真实 stdio 回归。
 - [X] T038 [P] 更新 `server.json` 的模型、凭证、能力配置和原生环境变量说明，移除旧增强和通用质量选项及宣传，核对发布清单与 `README.md`、配置合同和实际 MCP 能力一致。
 - [X] T039 在 `package.json`、`pnpm-lock.yaml` 和 `knip.json` 核对旧入口与依赖引用，移除仅用于废弃实现的依赖、关键字和配置例外。Gemini REST 迁移后核对旧 SDK 引用。按 `package.json` 执行 `pnpm run check:all`，并按[验证指南](quickstart.md)复核三平台、扩展平台、文件边界、旧入口迁移和发布文档。依赖 T030、T035–T038。
-- [ ] T040 [P] 用 `src/tests/measureImageMcp.mjs` 按 `specs/001-multi-platform-refactor/quickstart.md` 重建 `acdacd4` 基线并比较当前构建。在同一 Node 22.23.4 及同样机器、回环端点、合法夹具下验证全部请求成功、单次峰值 RSS 不升高、四次并发峰值 RSS 至多为基线的 80%、冷启动中位数至多为基线的 110%。保留原始样本与测量结论。依赖 T022、T025 和 T039。
-- [ ] T041 [P] 按 `specs/001-multi-platform-refactor/quickstart.md` 在可用凭证、真实端点及目标 MCP 宿主下演练 `README.md` 的直接调用、Skill 文案、按序参考图编辑和文件打开。核对 OpenAI multipart、Gemini 搜索及 PNG/JPEG、Seedream alpha 编辑，并记录所测端点和宿主。按验证指南将因缺少凭证或宿主而无法执行的真实验收标为待验证。依赖 T036 和 T039。可在另一台机器上与 T040 同时进行。
+- [X] T040 [P] 用 `src/tests/measureImageMcp.mjs` 按 `specs/001-multi-platform-refactor/quickstart.md` 重建 `acdacd4` 基线并比较当前构建。在同一 Node 22.23.4 及同样机器、回环端点、合法夹具下验证全部请求成功、单次峰值 RSS 不升高、四次并发峰值 RSS 至多为基线的 80%、冷启动中位数至多为基线的 110%。保留原始样本与测量结论。依赖 T022、T025 和 T039。
+- [X] T041 [P] 按 `specs/001-multi-platform-refactor/quickstart.md` 在可用凭证、真实端点及目标 MCP 宿主下演练 `README.md` 的直接调用、Skill 文案、按序参考图编辑和文件打开。核对 OpenAI multipart、Gemini 搜索及 PNG/JPEG、Seedream alpha 编辑，并记录所测端点和宿主。按验证指南将因缺少凭证或宿主而无法执行的真实验收标为待验证。依赖 T036 和 T039。可在另一台机器上与 T040 同时进行。
 
 ## 依赖与执行顺序
 
