@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { imageFixture } from '../../tests/helpers/imageFixtures.js'
-import { asUntypedCaller, errorWithCode, expectDefined } from '../../tests/helpers/inspect'
-import type { Config } from '../../utils/config'
-import { ImageAPIError, NetworkError } from '../../utils/errors'
-import { createOpenAIImageClient } from '../openaiImageClient'
+import { imageFixture } from '../../../tests/helpers/imageFixtures.js'
+import { asUntypedCaller, errorWithCode, expectDefined } from '../../../tests/helpers/inspect'
+import type { Config } from '../../../utils/config'
+import { ImageAPIError, NetworkError } from '../../../utils/errors'
+import { createOpenAIImageClient } from '../../openaiImageClient'
 
 const mockGenerate = vi.fn()
 const mockEdit = vi.fn()
