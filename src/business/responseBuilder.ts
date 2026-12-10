@@ -12,6 +12,7 @@ const DEFAULT_ERROR_SUGGESTION = 'Please try again or contact support if the pro
 const PUBLIC_RESPONSE_LIMIT = 2048
 const MAX_PROCESSING_TIME_MS = IMAGE_REQUEST_TIMEOUT_MS
 const PUBLIC_ERROR_CODES = new Set<PublicErrorCode>([
+  'INTERNAL_ERROR',
   'INVALID_INPUT',
   'UNSUPPORTED_OPTION',
   'INPUT_LIMIT',

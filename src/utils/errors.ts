@@ -15,6 +15,7 @@ export function toError(value: unknown): Error {
 }
 
 export type PublicErrorCode =
+  | 'INTERNAL_ERROR'
   | 'INVALID_INPUT'
   | 'UNSUPPORTED_OPTION'
   | 'INPUT_LIMIT'
