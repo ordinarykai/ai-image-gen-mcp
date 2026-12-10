@@ -4,11 +4,6 @@
  * the point of inspection rather than silently type-checking.
  */
 
-/** Runtime check for a plain object, usable as a type guard in filters. */
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 export function expectRecord(value: unknown, what: string): Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     throw new Error(`Expected ${what} to be an object, received ${JSON.stringify(value)}`)

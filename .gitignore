@@ -42,9 +42,6 @@ tmp/
 # Generated image output
 output/
 
-# Documents
-docs/
-
 # Language-specific files (excluded from version control)
 CLAUDE.md
 .claude/
