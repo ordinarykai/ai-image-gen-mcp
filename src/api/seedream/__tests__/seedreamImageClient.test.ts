@@ -157,4 +157,67 @@ describe('Seedream REST image contract', () => {
     await expect(run('generate')).rejects.toMatchObject({ code: 'UPSTREAM_AUTH' })
     expect(calls).toHaveLength(1)
   })
+
+  it('binds all five current models without a profile and keeps per-model capability domains', async () => {
+    const { seedreamImageProvider } = await import('../capabilities.js')
+    const registry = createImageProviderRegistry([seedreamImageProvider])
+    const base = {
+      IMAGE_PROVIDER: 'seedream',
+      IMAGE_API_KEY: 'test-ark-key',
+      IMAGE_API_BASE_URL: endpoint,
+    }
+    const expectations = [
+      {
+        model: 'dola-seedream-5-0-pro-260628',
+        sizes: ['1K', '1.5K', '2K'],
+        formats: ['png', 'jpeg'],
+        modes: ['standard', 'fast'],
+      },
+      {
+        model: 'doubao-seedream-5-0-flash-260915',
+        sizes: ['1K', '1.5K', '2K'],
+        formats: ['png', 'jpeg'],
+        modes: ['standard'],
+      },
+      {
+        model: 'doubao-seedream-5-0-260128',
+        sizes: ['2K', '3K', '4K'],
+        formats: ['png', 'jpeg'],
+        modes: ['standard'],
+      },
+      {
+        model: 'doubao-seedream-4-5-251128',
+        sizes: ['2K', '4K'],
+        formats: ['jpeg'],
+        modes: ['standard'],
+      },
+      {
+        model: 'doubao-seedream-4-0-250828',
+        sizes: ['1K', '2K', '4K'],
+        formats: ['jpeg'],
+        modes: ['standard', 'fast'],
+      },
+    ] as const
+    for (const expected of expectations) {
+      const binding = registry.bind({ ...base, IMAGE_MODEL: expected.model })
+      expect(binding.config.capabilityProfile).toBe(expected.model)
+      expect(binding.capabilities.generate?.imageSizes).toEqual([...expected.sizes])
+      expect(binding.capabilities.generate?.outputFormats).toEqual([...expected.formats])
+      expect(binding.capabilities.nativeOptions['optimizePromptMode'].values).toEqual([
+        ...expected.modes,
+      ])
+    }
+  })
+
+  it('rejects fast optimization on models that only support standard', async () => {
+    const { seedreamImageProvider } = await import('../capabilities.js')
+    expect(() =>
+      createImageProviderRegistry([seedreamImageProvider]).bind({
+        IMAGE_PROVIDER: 'seedream',
+        IMAGE_MODEL: 'doubao-seedream-5-0-flash-260915',
+        IMAGE_API_KEY: 'test-ark-key',
+        SEEDREAM_OPTIMIZE_PROMPT_MODE: 'fast',
+      })
+    ).toThrow('SEEDREAM_OPTIMIZE_PROMPT_MODE')
+  })
 })

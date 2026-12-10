@@ -11,31 +11,84 @@ import {
 import type { ImageJobPreflight, ImageProvider, ModelCapabilities } from '../imageClient.js'
 
 const OPTIMIZE_MODES = ['standard', 'fast'] as const
+const STANDARD_ONLY = ['standard'] as const
+const JPEG_ONLY = ['jpeg'] as const
+const JPEG_MIME_ONLY = ['image/jpeg'] as const
 const PIXEL_SIZE = /^[1-9][0-9]*x[1-9][0-9]*$/u
 const MIN_PIXELS = 921_600
 const MAX_PIXELS = 4_624_220
 
-const imageOptions = {
+interface SeedreamCapabilityOptions {
+  readonly imageSizes: readonly string[]
+  readonly aspectRatios: readonly string[]
+  readonly outputFormats: readonly ('png' | 'jpeg')[]
+  readonly responseMimeTypes: readonly ('image/png' | 'image/jpeg')[]
+  readonly allowsPixelSize?: boolean
+  readonly optimizeModes: readonly string[]
+}
+
+function seedreamCapabilities(options: SeedreamCapabilityOptions): ModelCapabilities {
+  const imageOptions = {
+    imageSizes: options.imageSizes,
+    ...(options.allowsPixelSize && { allowsPixelSize: true }),
+    aspectRatios: options.aspectRatios,
+    outputFormats: options.outputFormats,
+    responseMimeTypes: options.responseMimeTypes,
+    transparentBackground: true,
+    googleSearch: false,
+  }
+  return {
+    generate: imageOptions,
+    edit: {
+      ...imageOptions,
+      maxReferences: 10,
+      referenceMimeTypes: ['image/png', 'image/jpeg'],
+    },
+    nativeOptions: {
+      optimizePromptMode: { values: options.optimizeModes, defaultValue: 'standard' },
+    },
+  }
+}
+
+const STANDARD_RATIOS = ['1:1', '2:3', '3:2', '3:4', '4:3', '9:16', '16:9'] as const
+
+// 5.0 Pro is the original tier; 5.0 Flash shares its sizes but only standard optimization.
+const capabilities = seedreamCapabilities({
   imageSizes: ['1K', '1.5K', '2K'],
-  allowsPixelSize: true,
-  aspectRatios: ['1:1', '2:3', '3:2', '3:4', '4:3', '9:16', '16:9'],
+  aspectRatios: STANDARD_RATIOS,
   outputFormats: ['png', 'jpeg'],
   responseMimeTypes: ['image/png', 'image/jpeg'],
-  transparentBackground: true,
-  googleSearch: false,
-} as const
-
-const capabilities: ModelCapabilities = {
-  generate: imageOptions,
-  edit: {
-    ...imageOptions,
-    maxReferences: 10,
-    referenceMimeTypes: ['image/png', 'image/jpeg'],
-  },
-  nativeOptions: {
-    optimizePromptMode: { values: OPTIMIZE_MODES, defaultValue: 'standard' },
-  },
-}
+  allowsPixelSize: true,
+  optimizeModes: OPTIMIZE_MODES,
+})
+const capabilitiesFlash50 = seedreamCapabilities({
+  imageSizes: ['1K', '1.5K', '2K'],
+  aspectRatios: STANDARD_RATIOS,
+  outputFormats: ['png', 'jpeg'],
+  responseMimeTypes: ['image/png', 'image/jpeg'],
+  optimizeModes: STANDARD_ONLY,
+})
+const capabilitiesLite50 = seedreamCapabilities({
+  imageSizes: ['2K', '3K', '4K'],
+  aspectRatios: STANDARD_RATIOS,
+  outputFormats: ['png', 'jpeg'],
+  responseMimeTypes: ['image/png', 'image/jpeg'],
+  optimizeModes: STANDARD_ONLY,
+})
+const capabilities45 = seedreamCapabilities({
+  imageSizes: ['2K', '4K'],
+  aspectRatios: STANDARD_RATIOS,
+  outputFormats: JPEG_ONLY,
+  responseMimeTypes: JPEG_MIME_ONLY,
+  optimizeModes: STANDARD_ONLY,
+})
+const capabilities40 = seedreamCapabilities({
+  imageSizes: ['1K', '2K', '4K'],
+  aspectRatios: STANDARD_RATIOS,
+  outputFormats: JPEG_ONLY,
+  responseMimeTypes: JPEG_MIME_ONLY,
+  optimizeModes: OPTIMIZE_MODES,
+})
 
 function validatePixelSize(size: string): boolean {
   if (!PIXEL_SIZE.test(size)) {
@@ -84,7 +137,13 @@ function classifySeedreamError(error: unknown): Error {
 export const seedreamImageProvider: ImageProvider = {
   id: 'seedream',
   defaultBaseUrl: 'https://ark.ap-southeast.bytepluses.com/api/v3',
-  models: new Map([['dola-seedream-5-0-pro-260628', capabilities]]),
+  models: new Map([
+    ['dola-seedream-5-0-pro-260628', capabilities],
+    ['doubao-seedream-5-0-flash-260915', capabilitiesFlash50],
+    ['doubao-seedream-5-0-260128', capabilitiesLite50],
+    ['doubao-seedream-4-5-251128', capabilities45],
+    ['doubao-seedream-4-0-250828', capabilities40],
+  ]),
   nativeVariables: { SEEDREAM_OPTIMIZE_PROMPT_MODE: 'optimizePromptMode' },
   validateConfig(config: InstanceConfig): Result<void, ConfigError> {
     if (/[/\\?#\s]/u.test(config.model)) {
