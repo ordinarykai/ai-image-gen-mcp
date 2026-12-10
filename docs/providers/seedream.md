@@ -46,9 +46,9 @@ IMAGE_API_KEY=你的 AP 区域密钥
 
 ## 格式与透明编辑
 
-`outputFormat` 按模型而定（见上表）：4.5 与 4.0 仅接受 `jpeg`，其余接受 `png` 或 `jpeg`。显式值映射为 `output_format`，保存前核对返回的实际格式。省略时采用上游默认值，并按模型支持的实际格式保存。
+`outputFormat` 按模型而定（见上表）：4.5 与 4.0 仅接受 `jpeg`，其余接受 `png` 或 `jpeg`。显式值映射为 `output_format`，保存前核对返回的实际格式。普通生图和编辑在省略格式时采用上游默认值，并按模型支持的实际格式保存。
 
-`transparentBackground: true` 适用于支持 PNG 的模型编辑，要求恰好一张带 alpha 或透明信息的 PNG 参考图。服务发送 `background: "transparent"`，并在保存前确认返回 PNG 含透明信息。
+`transparentBackground: true` 适用于支持 PNG 的模型编辑，要求恰好一张带 alpha 或透明信息的 PNG 参考图。即使省略 `outputFormat`，服务也会发送 `background: "transparent"` 和 `output_format: "png"`，并在保存前确认返回的 PNG 含透明信息。
 
 ## 编辑
 

@@ -220,12 +220,13 @@ export const seedreamImageProvider: ImageProvider = {
     if (optionsError) {
       return Err(optionsError)
     }
+    const outputFormat = request.transparentBackground ? 'png' : request.outputFormat
     return Ok({
       model: config.model,
       optimizePromptMode: config.nativeOptions['optimizePromptMode'],
       ...(request.imageSize && { size: request.imageSize }),
       ...(!pixelSize && request.aspectRatio && { aspectRatio: request.aspectRatio }),
-      ...(request.outputFormat && { outputFormat: request.outputFormat }),
+      ...(outputFormat && { outputFormat }),
       ...(request.transparentBackground && { transparentBackground: true }),
     })
   },

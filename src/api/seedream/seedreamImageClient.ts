@@ -1,5 +1,7 @@
 import type { NormalizedImage } from '../../types/image.js'
+import type { ImageOutputFormat } from '../../types/mcp.js'
 import { PublicImageError } from '../../utils/errors.js'
+import { isImageOutputFormat } from '../../utils/mimeUtils.js'
 import { classifyImageStatus, UpstreamImageError } from '../errorClassification.js'
 import type { ResolvedImageJob } from '../imageClient.js'
 import { createImageFetch, normalizeJobImage, readImageResponseJson } from '../imageTransport.js'
@@ -28,15 +30,14 @@ function assertTransparentReference(job: ResolvedImageJob): void {
   }
 }
 
-function buildBody(job: ResolvedImageJob): Record<string, unknown> {
+function buildBody(
+  job: ResolvedImageJob,
+  outputFormat?: ImageOutputFormat
+): Record<string, unknown> {
   const params = job.nativeParams
   const images = job.references.map(
     (reference) => `data:${reference.mimeType};base64,${toBase64(reference.data)}`
   )
-  const outputFormat =
-    params['outputFormat'] === 'png' || params['outputFormat'] === 'jpeg'
-      ? params['outputFormat']
-      : undefined
   const size = typeof params['size'] === 'string' ? params['size'] : undefined
   const prompt = promptForJob(job)
   const transparent = params['transparentBackground'] === true
@@ -52,7 +53,6 @@ function buildBody(job: ResolvedImageJob): Record<string, unknown> {
     ...imageField,
     ...(size && { size }),
     response_format: 'b64_json',
-    // Omitting output_format lets Seedream use its JPEG default; honour explicit PNG/JPEG.
     ...(outputFormat && { output_format: outputFormat }),
     stream: false,
     watermark: false,
@@ -89,6 +89,8 @@ function readSingleImage(payload: unknown): string {
 export async function executeSeedreamImage(job: ResolvedImageJob): Promise<NormalizedImage> {
   job.signal.throwIfAborted()
   assertTransparentReference(job)
+  const { outputFormat: format } = job.nativeParams
+  const outputFormat = isImageOutputFormat(format) ? format : undefined
   const base = job.config.baseUrl.replace(/\/$/u, '')
   const url = `${base}/images/generations`
   const fetchBounded = createImageFetch({
@@ -103,16 +105,15 @@ export async function executeSeedreamImage(job: ResolvedImageJob): Promise<Norma
       'content-type': 'application/json',
       authorization: `Bearer ${job.config.apiKey}`,
     },
-    body: JSON.stringify(buildBody(job)),
+    body: JSON.stringify(buildBody(job, outputFormat)),
     signal: job.signal,
   })
   if (!response.ok) {
     throw classifyImageStatus(response.status)
   }
   const payload = await readImageResponseJson(response, job.signal)
-  const format = job.nativeParams['outputFormat']
   return normalizeJobImage(job, readSingleImage(payload), {
-    ...((format === 'png' || format === 'jpeg') && { outputFormat: format }),
+    ...(outputFormat && { outputFormat }),
     transparentBackground: job.nativeParams['transparentBackground'] === true,
   })
 }

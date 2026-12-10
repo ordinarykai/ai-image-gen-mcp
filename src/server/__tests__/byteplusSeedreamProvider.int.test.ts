@@ -376,10 +376,17 @@ describe.each(PLATFORMS)('$id MCP loopback matrix', (platform) => {
       prompt: 'Preserve the transparent background.',
       inputImagePaths: [input],
       transparentBackground: true,
-      fileName: 'transparent.png',
+      fileName: 'transparent',
     })
     expect(result.isError).toBe(false)
     expect(calls).toHaveLength(1)
+    if (platform.id === 'seedream') {
+      const call = expectDefined(calls[0], 'transparent edit request')
+      expect(parseJsonObject(call.bytes.toString('utf8'))).toMatchObject({
+        background: 'transparent',
+        output_format: 'png',
+      })
+    }
     expect(await readFile(join(outputDir, 'transparent.png'))).toEqual(image)
   })
 
