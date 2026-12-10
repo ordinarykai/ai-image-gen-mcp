@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { imageFixture } from '../../tests/helpers/imageFixtures.js'
 import { asUntypedCaller, errorWithCode, expectDefined } from '../../tests/helpers/inspect'
 import type { Config } from '../../utils/config'
 import { ImageAPIError, NetworkError } from '../../utils/errors'
@@ -8,8 +9,9 @@ const mockGenerate = vi.fn()
 const mockEdit = vi.fn()
 const mockOpenAI = vi.fn()
 const mockToFile = vi.fn()
-const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01])
-const JPEG_BYTES = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x01])
+const PNG_BYTES = imageFixture('png')
+const JPEG_BYTES = imageFixture('jpeg')
+const WEBP_BYTES = imageFixture('webp')
 
 vi.mock('openai', () => ({
   default: class {
@@ -119,7 +121,7 @@ describe('openaiImageClient', () => {
         inputImages: [
           { data: PNG_BYTES, mimeType: 'image/png' },
           { data: JPEG_BYTES.toString('base64'), mimeType: 'image/jpeg' },
-          { data: Buffer.from('webp-bytes').toString('base64'), mimeType: 'image/webp' },
+          { data: WEBP_BYTES.toString('base64'), mimeType: 'image/webp' },
         ],
       })
 
@@ -128,7 +130,7 @@ describe('openaiImageClient', () => {
       expect(mockToFile.mock.calls).toEqual([
         [PNG_BYTES, 'input-1.png', { type: 'image/png' }],
         [JPEG_BYTES, 'input-2.jpg', { type: 'image/jpeg' }],
-        [Buffer.from('webp-bytes'), 'input-3.webp', { type: 'image/webp' }],
+        [WEBP_BYTES, 'input-3.webp', { type: 'image/webp' }],
       ])
       expect(expectDefined(mockEdit.mock.calls[0], 'images.edit call')[0]).toEqual(
         expect.objectContaining({

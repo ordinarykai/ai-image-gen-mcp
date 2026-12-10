@@ -5,6 +5,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { imageFixture } from '../../tests/helpers/imageFixtures.js'
 import {
   expectArray,
   expectDefined,
@@ -19,10 +20,7 @@ import { MAX_INPUT_IMAGES, type ReferenceImage } from '../../types/image.js'
 import type { ImageProvider } from '../../types/mcp.js'
 import { MCPServerImpl } from '../mcpServer.js'
 
-const PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jB1kAAAAASUVORK5CYII=',
-  'base64'
-)
+const PNG = imageFixture('png')
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -211,7 +209,7 @@ describe('request and output boundaries', () => {
   })
 
   async function writeReferences(): Promise<{ paths: string[]; references: ReferenceImage[] }> {
-    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x01])
+    const jpeg = imageFixture('jpeg')
     const firstPath = resolve(outputDir, 'first.png')
     const secondPath = resolve(outputDir, 'second.jpg')
     await writeFile(firstPath, PNG)

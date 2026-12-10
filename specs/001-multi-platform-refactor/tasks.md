@@ -11,7 +11,7 @@ description: 多平台生图服务重构的实施任务
 ## Phase 1 — 准备
 
 - [x] T001 按 `.nvmrc` 和 `package.json` 确认 Node 22.23.4 与指定 pnpm，执行 `pnpm install --frozen-lockfile`，以 `pnpm-lock.yaml` 构建并记录 `pnpm run check:all` 的变更前结果。确认可读取 [验证指南](quickstart.md) 指定的性能基线 `acdacd4`。
-- [ ] T002 复用 `src/tests/helpers/inspect.ts` 的结果读取助手，在 `src/tests/helpers/imageFixtures.ts` 准备合法且可重复生成的 PNG、带 alpha 的 PNG、JPEG、WebP 和截断变体，供结构、文件与模拟 HTTP 回归使用。
+- [x] T002 复用 `src/tests/helpers/inspect.ts` 的结果读取助手，在 `src/tests/helpers/imageFixtures.ts` 准备合法且可重复生成的 PNG、带 alpha 的 PNG、JPEG、WebP 和截断变体，供结构、文件与模拟 HTTP 回归使用。
 
 ## Phase 2 — 公共基础
 
