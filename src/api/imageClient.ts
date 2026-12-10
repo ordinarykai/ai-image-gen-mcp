@@ -73,7 +73,8 @@ export interface ImageProvider {
   readonly id: string
   readonly defaultBaseUrl: string
   readonly models: ReadonlyMap<string, ModelCapabilities>
-  readonly nativeVariables: readonly string[]
+  readonly modelProfiles?: ReadonlyMap<string, string>
+  readonly nativeVariables: Readonly<Record<string, string>>
   validateConfig(config: InstanceConfig): Result<void, ConfigError>
   preflight(
     config: InstanceConfig,
