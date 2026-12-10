@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { normalizeImage } from '../api/imageTransport.js'
 import type {
   ImageMimeType,
+  NormalizedImage,
   OutputPlan,
   OutputTarget,
   ReferenceDescriptor,
@@ -152,7 +153,7 @@ export function createOutputPlan(options: CreateOutputPlanOptions): OutputPlan {
 /** Validate, stage, and atomically replace one target selected from the request's output plan. */
 export async function publishImage(
   plan: OutputPlan,
-  imageData: Buffer,
+  image: Buffer | NormalizedImage,
   outputPath: string,
   options: PublishImageOptions
 ): Promise<McpToolResponse> {
@@ -165,11 +166,12 @@ export async function publishImage(
   if (!target || path.dirname(resolvedPath) !== plan.directory) {
     throw new SecurityError('Image output path does not match the preflight output plan')
   }
-  const { mimeType } = normalizeImage(imageData, {
+  const { data: imageData, mimeType } = normalizeImage(image, {
     declaredMimeType: target.mimeType,
     maxImageBytes: options.maxImageBytes,
     ...(options.transparentBackground && { transparentBackground: true }),
   })
+  checkActive()
   const temporaryPath = path.join(plan.directory, `.image-${randomUUID()}.tmp`)
   let staged = false
   try {

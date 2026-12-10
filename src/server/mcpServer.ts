@@ -187,7 +187,7 @@ export class MCPServerImpl {
       }
       const processingTime = (): number =>
         Math.min(IMAGE_REQUEST_TIMEOUT_MS, Math.round(performance.now() - lease.startedAt))
-      return await publishImage(output, result.data, target.filePath, {
+      return await publishImage(output, result, target.filePath, {
         signal: lease.signal,
         checkActive: lease.checkActive,
         maxImageBytes: limits?.maxImageBytes ?? MAX_OUTPUT_IMAGE_BYTES,

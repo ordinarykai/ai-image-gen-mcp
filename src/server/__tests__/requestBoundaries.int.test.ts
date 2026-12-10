@@ -1,20 +1,41 @@
 import fs, { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
+import { deflateSync } from 'node:zlib'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { classifyImageStatus } from '../../api/errorClassification.js'
 import type { ImageProvider, ModelCapabilities, ResolvedImageJob } from '../../api/imageClient.js'
-import { imageFixture, truncatedImageFixture } from '../../tests/helpers/imageFixtures.js'
+import { normalizeJobImage } from '../../api/imageTransport.js'
+import {
+  grayscalePngFixture,
+  imageFixture,
+  truncatedImageFixture,
+} from '../../tests/helpers/imageFixtures.js'
 import { expectDefined, parseToolPayload, readPath } from '../../tests/helpers/inspect.js'
-import { IMAGE_REQUEST_TIMEOUT_MS, type ImageMimeType } from '../../types/image.js'
+import {
+  IMAGE_REQUEST_TIMEOUT_MS,
+  type ImageMimeType,
+  type NormalizedImage,
+} from '../../types/image.js'
 import { Ok } from '../../types/result.js'
 import { PublicImageError } from '../../utils/errors.js'
+import * as mimeUtils from '../../utils/mimeUtils.js'
 import { SecurityManager } from '../../utils/security.js'
 import { createImageProviderRegistry } from '../imageProviderRegistry.js'
 import { MCPServerImpl } from '../mcpServer.js'
 
 const PNG = imageFixture('png')
 const PNG_ALPHA = imageFixture('png-alpha')
+
+function largeTransparentPng(): Buffer {
+  const edge = 4096
+  return grayscalePngFixture({
+    width: edge,
+    height: edge,
+    compressed: deflateSync(Buffer.alloc((edge + 1) * edge)),
+    transparency: [Buffer.from([0, 0])],
+  })
+}
 
 const capabilities: ModelCapabilities = {
   generate: {
@@ -38,9 +59,7 @@ const capabilities: ModelCapabilities = {
   nativeOptions: {},
 }
 
-type Executor = (
-  job: ResolvedImageJob
-) => Promise<{ data: Buffer; mimeType: 'image/png' | 'image/jpeg' }>
+type Executor = (job: ResolvedImageJob) => Promise<NormalizedImage>
 
 describe('request and output boundaries', () => {
   let outputDir: string
@@ -261,10 +280,22 @@ describe('request and output boundaries', () => {
   })
 
   it('does not publish an opaque PNG for a transparent request', async () => {
+    execute.mockImplementation(async (job) => normalizeJobImage(job, PNG.toString('base64')))
     const result = await impl.callTool('generate_image', {
       prompt: 'test',
       transparentBackground: true,
     })
+    expect(errorCode(result)).toBe('UPSTREAM_RESPONSE')
+    expect(await readdir(outputDir)).toEqual([])
+  })
+
+  it('rejects a PNG whose bytes change after transport validation', async () => {
+    execute.mockImplementation(async (job) => {
+      const result = normalizeJobImage(job, PNG.toString('base64'))
+      result.data[0] = 0
+      return result
+    })
+    const result = await impl.callTool('generate_image', { prompt: 'test' })
     expect(errorCode(result)).toBe('UPSTREAM_RESPONSE')
     expect(await readdir(outputDir)).toEqual([])
   })
@@ -445,6 +476,36 @@ describe('request and output boundaries', () => {
     expect(await readFile(target)).toEqual(PNG_ALPHA)
     expect(await readdir(outputDir)).toEqual(['image.png'])
     expect((await impl.callTool('generate_image', { prompt: 'retry' })).isError).toBe(false)
+  })
+
+  it('validates a large production PNG only once and enforces transparency before saving', async () => {
+    const image = largeTransparentPng()
+    const inspect = vi.spyOn(mimeUtils, 'inspectImage')
+    execute.mockImplementation(async (job) => normalizeJobImage(job, image.toString('base64')))
+    const result = await impl.callTool('generate_image', {
+      prompt: 'large transparent image',
+      fileName: 'large.png',
+      transparentBackground: true,
+    })
+    expect(result.isError).toBe(false)
+    expect(inspect.mock.calls.filter(([, verifyPixels]) => verifyPixels === true)).toHaveLength(1)
+    expect(await readFile(resolve(outputDir, 'large.png'))).toEqual(image)
+  })
+
+  it('cleans up a large validated PNG if cancelled during staging', async () => {
+    const image = largeTransparentPng()
+    const controller = new AbortController()
+    const stat = fs.stat
+    vi.spyOn(fs, 'stat').mockImplementationOnce(async (...args) => {
+      const result = await stat(...args)
+      controller.abort()
+      return result
+    })
+    execute.mockImplementation(async (job) => normalizeJobImage(job, image.toString('base64')))
+    await expect(
+      impl.callTool('generate_image', { prompt: 'test' }, controller.signal)
+    ).rejects.toThrow()
+    expect(await readdir(outputDir)).toEqual([])
   })
 
   it('propagates cancellation before publication and leaves no new file', async () => {

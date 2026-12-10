@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { ImageMimeType, NormalizedImage } from '../types/image.js'
 import { MAX_OUTPUT_IMAGE_BYTES, MAX_RESPONSE_BYTES } from '../types/image.js'
 import type { ImageOutputFormat } from '../types/mcp.js'
@@ -6,6 +7,20 @@ import { classifyImageStatus, UpstreamImageError } from './errorClassification.j
 import type { ResolvedImageJob } from './imageClient.js'
 
 const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+
+type ImageInspection = NonNullable<ReturnType<typeof inspectImage>>
+
+interface ImageProof {
+  readonly inspection: ImageInspection
+  readonly digest: Buffer
+}
+
+// Keep the proof with this result object and check the bytes again at publication.
+const verifiedImages = new WeakMap<NormalizedImage, ImageProof>()
+
+function imageDigest(data: Buffer): Buffer {
+  return createHash('sha256').update(data).digest()
+}
 
 function byteLimit(maximum: number, configured = maximum): number {
   if (!Number.isSafeInteger(configured) || configured < 0) {
@@ -26,15 +41,7 @@ function invalidResponse(message: string): UpstreamImageError {
   return new UpstreamImageError('UPSTREAM_RESPONSE', message)
 }
 
-/** Check the byte budget, container boundaries, and asserted formats for one image. */
-export function normalizeImage(data: Buffer, options: ImageFormatCheck = {}): NormalizedImage {
-  if (data.length > byteLimit(MAX_OUTPUT_IMAGE_BYTES, options.maxImageBytes)) {
-    throw invalidResponse('The image exceeds the decoded size limit.')
-  }
-  const image = inspectImage(data, true)
-  if (!image) {
-    throw invalidResponse('The image has an unsupported container or invalid PNG image data.')
-  }
+function validateImageFormat(image: ImageInspection, options: ImageFormatCheck): void {
   const { mimeType } = image
   if (options.declaredMimeType !== undefined && options.declaredMimeType !== mimeType) {
     throw invalidResponse('The image does not match its declared MIME type.')
@@ -48,7 +55,32 @@ export function normalizeImage(data: Buffer, options: ImageFormatCheck = {}): No
   if (options.transparentBackground && !image.hasAlpha) {
     throw invalidResponse('The provider did not return a PNG with transparency.')
   }
-  return { data, mimeType }
+}
+
+/** Check the byte budget and format assertions, reusing a byte-bound proof when available. */
+export function normalizeImage(
+  input: Buffer | NormalizedImage,
+  options: ImageFormatCheck = {}
+): NormalizedImage {
+  const data = Buffer.isBuffer(input) ? input : input.data
+  if (data.length > byteLimit(MAX_OUTPUT_IMAGE_BYTES, options.maxImageBytes)) {
+    throw invalidResponse('The image exceeds the decoded size limit.')
+  }
+  const proof = Buffer.isBuffer(input) ? undefined : verifiedImages.get(input)
+  if (proof && !proof.digest.equals(imageDigest(data))) {
+    throw invalidResponse('The image changed after validation.')
+  }
+  const image = proof?.inspection ?? inspectImage(data, true)
+  if (!image) {
+    throw invalidResponse('The image has an unsupported container or invalid PNG image data.')
+  }
+  validateImageFormat(image, options)
+  if (proof && !Buffer.isBuffer(input)) {
+    return input
+  }
+  const result = Object.freeze({ data, mimeType: image.mimeType })
+  verifiedImages.set(result, { inspection: image, digest: imageDigest(data) })
+  return result
 }
 
 function base64Length(encoded: string): number {
@@ -90,6 +122,7 @@ export function normalizeJobImage(
   encoded: string,
   options: Omit<ImageFormatCheck, 'responseMimeTypes' | 'maxImageBytes'> = {}
 ): NormalizedImage {
+  job.signal.throwIfAborted()
   const operation = job.capabilities[job.operation]
   if (!operation) {
     throw invalidResponse('No image response contract exists for this operation.')
