@@ -2,7 +2,7 @@
 
 通过 Codex、Cursor、Claude Code 或其他 MCP 客户端生成和编辑图片。服务仅负责透传调用者准备好的提示词、调用上游生成或编辑图片，并将结果保存到本地，向客户端返回文件 URI。
 
-服务不内置提示词改写或扩写逻辑。提示词优化方面，服务仅透传 Seedream 的原生优化参数。如需在发送前优化提示词，请在客户端配合外部 [`image-prompt-guide` Skill](#可选提示词-skill) 使用。
+服务不内置提示词改写或扩写逻辑。提示词优化方面，服务仅透传 Seedream 的原生优化参数。
 
 ## 功能
 
@@ -96,24 +96,6 @@ claude mcp add --env "IMAGE_PROVIDER=openai" --env "IMAGE_MODEL=gpt-image-2.6-fl
 
 ```json
 {"prompt": "春日限定主题招贴，标题文字必须原样为“春日限定”"}
-```
-
-## 可选提示词 Skill
-
-可以安装 [image-prompt-guide](https://github.com/ordinarykai/skills/blob/main/skills/image-prompt-guide/SKILL.md)，让客户端在调用工具前完善画面描述与参考图分工。
-
-```sh
-npx skills add ordinarykai/skills --skill image-prompt-guide
-```
-
-编辑时，把主图放在第一位，把风格参考图放在第二位。请客户端用 Skill 写好只改标题的提示词，再将结果交给 `generate_image`。将下面的绝对路径换成本机文件。
-
-```json
-{
-  "prompt": "第一张是待编辑的招贴主图。只将主图标题替换为“春日限定”，字符必须原样保留。第二张只参考标题字形和配色。保持主图的构图、人物、背景、标志及其他文字。",
-  "inputImagePaths": ["/absolute/path/poster.png", "/absolute/path/title-style.png"],
-  "fileName": "spring-poster"
-}
 ```
 
 ## 配置选项
