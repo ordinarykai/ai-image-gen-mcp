@@ -28,7 +28,13 @@ import type { LoadedImageReference, ReferenceDescriptor } from '../types/image.j
 import { IMAGE_REQUEST_TIMEOUT_MS, MAX_IMAGE_SIZE } from '../types/image.js'
 import type { GenerateImageRequest, MCPServerConfig, McpToolResponse } from '../types/mcp.js'
 import { unwrapOrThrow } from '../types/result.js'
-import { PublicImageError, toError } from '../utils/errors.js'
+import {
+  FileOperationError,
+  InputValidationError,
+  PublicImageError,
+  SecurityError,
+  toError,
+} from '../utils/errors.js'
 import {
   createProductionImageProviderRegistry,
   type ImageProviderRegistry,
@@ -156,6 +162,17 @@ export class MCPServerImpl {
           message: failure.message,
           suggestion: failure.suggestion,
           ...(failure.details && { details: failure.details }),
+        })
+      }
+      if (
+        failure instanceof SecurityError ||
+        failure instanceof InputValidationError ||
+        failure instanceof FileOperationError
+      ) {
+        return buildPublicImageError({
+          code: 'INVALID_INPUT',
+          message: 'The reference image could not be used.',
+          suggestion: 'Provide a valid, stable local image and retry.',
         })
       }
       return buildErrorResponse(failure)
