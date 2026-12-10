@@ -1,7 +1,7 @@
 {
   "name": "ai-image-gen-mcp",
   "mcpName": "io.github.ordinarykai/ai-image-gen-mcp",
-  "version": "0.22.0",
+  "version": "0.22.1",
   "packageManager": "pnpm@11.24.0",
   "description": "MCP server for AI image generation",
   "type": "module",
