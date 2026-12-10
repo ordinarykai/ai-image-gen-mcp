@@ -6,7 +6,9 @@ import { fileURLToPath } from 'node:url'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { geminiImageProvider } from '../../api/gemini/capabilities.js'
 import { buildGeminiBody } from '../../api/gemini/geminiRequest.js'
+import { seedreamImageProvider } from '../../api/seedream/capabilities.js'
 import { grayscalePngFixture, imageFixture } from '../../tests/helpers/imageFixtures.js'
 import {
   expectArray,
@@ -104,6 +106,22 @@ async function checkImageRequest(
   const inline = refs.map((bytes) => `data:image/png;base64,${bytes.toString('base64')}`)
   expect(body['image']).toEqual(inline.length < 2 ? inline[0] : inline)
 }
+
+const HTTP_ERRORS = [
+  [401, 'UPSTREAM_AUTH'],
+  [403, 'UPSTREAM_AUTH'],
+  [429, 'UPSTREAM_RATE_LIMIT'],
+  [502, 'UPSTREAM_FAILURE'],
+] as const
+
+describe.each([geminiImageProvider, seedreamImageProvider])(
+  '$id HTTP status fallback',
+  (provider) => {
+    it.each(HTTP_ERRORS)('preserves status %i as %s', (statusCode, code) => {
+      expect(provider.classifyError({ status: statusCode })).toMatchObject({ code, statusCode })
+    })
+  }
+)
 
 describe.each(PLATFORMS)('$id MCP loopback matrix', (platform) => {
   const calls: Capture[] = []
@@ -409,11 +427,20 @@ describe.each(PLATFORMS)('$id MCP loopback matrix', (platform) => {
     expect(await readFile(join(outputDir, 'transparent.png'))).toEqual(image)
   })
 
-  it('returns a bounded auth error without exposing the upstream body', async () => {
-    status = 401
-    const result = await instance().callTool('generate_image', { prompt: 'test' })
-    expect(readPath(parseToolPayload(result), 'error', 'code')).toBe('UPSTREAM_AUTH')
-    expect(Buffer.byteLength(JSON.stringify(result), 'utf8')).toBeLessThanOrEqual(2048)
-    expect(JSON.stringify(result)).not.toContain('PRIVATE-UPSTREAM-BODY-MARKER')
-  })
+  it.each(HTTP_ERRORS)(
+    'returns a bounded error for HTTP %i without exposing the upstream body',
+    async (statusCode, code) => {
+      status = statusCode
+      const result = await instance().callTool('generate_image', { prompt: 'test' })
+      expect(result.isError).toBe(true)
+      expect(readPath(parseToolPayload(result), 'error')).toMatchObject({
+        code,
+        details: { statusCode },
+      })
+      expect(Buffer.byteLength(JSON.stringify(result), 'utf8')).toBeLessThanOrEqual(2048)
+      expect(JSON.stringify(result)).not.toContain('PRIVATE-UPSTREAM-BODY-MARKER')
+      expect(calls).toHaveLength(1)
+      expect(await readdir(outputDir)).toEqual([])
+    }
+  )
 })

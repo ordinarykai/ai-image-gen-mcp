@@ -1,5 +1,4 @@
 import type { NormalizedImage } from '../../types/image.js'
-import { classifyImageStatus } from '../errorClassification.js'
 import type { ResolvedImageJob } from '../imageClient.js'
 import { createImageFetch, normalizeJobImage, readImageResponseJson } from '../imageTransport.js'
 import { readGeminiInlineImage } from './geminiImageResponse.js'
@@ -34,9 +33,6 @@ export async function executeGeminiImage(job: ResolvedImageJob): Promise<Normali
     body: JSON.stringify(buildGeminiBody(job.prompt, job.nativeParams, job.references)),
     signal: job.signal,
   })
-  if (!response.ok) {
-    throw classifyImageStatus(response.status)
-  }
   const payload = await readImageResponseJson(response, job.signal)
   const image = readGeminiInlineImage(payload)
   return normalizeJobImage(job, image.data, {

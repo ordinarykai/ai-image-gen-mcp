@@ -6,7 +6,11 @@ import { Err, Ok } from '../../types/result.js'
 import { validateModelIdentifier } from '../../utils/config.js'
 import { PublicImageError } from '../../utils/errors.js'
 import { getMimeTypeForOutputFormat } from '../../utils/mimeUtils.js'
-import { extractStatusCode, UpstreamImageError } from '../errorClassification.js'
+import {
+  classifyImageStatus,
+  extractStatusCode,
+  UpstreamImageError,
+} from '../errorClassification.js'
 import type { ImageJobPreflight, ImageProvider, ModelCapabilities } from '../imageClient.js'
 import { checkGeminiBodyBudget, MAX_GEMINI_REQUEST_BODY_BYTES } from './geminiRequest.js'
 
@@ -103,28 +107,9 @@ function classifyGeminiError(error: unknown): Error {
   if (error instanceof Error && error.cause instanceof UpstreamImageError) {
     return error.cause
   }
-  // GeminiAPIError and other classified upstream failures carry a status code.
   const status = extractStatusCode(error)
   if (status !== undefined) {
-    if (status === 401 || status === 403) {
-      return new PublicImageError(
-        'UPSTREAM_AUTH',
-        'The Gemini endpoint refused access.',
-        'Check IMAGE_API_KEY and model access.'
-      )
-    }
-    if (status === 429) {
-      return new PublicImageError(
-        'UPSTREAM_RATE_LIMIT',
-        'The Gemini endpoint rate limited the request.',
-        'Wait and retry.'
-      )
-    }
-    return new PublicImageError(
-      'UPSTREAM_FAILURE',
-      'The Gemini endpoint rejected the request.',
-      'Check the endpoint and model configuration.'
-    )
+    return classifyImageStatus(status)
   }
   return new PublicImageError(
     'UPSTREAM_RESPONSE',

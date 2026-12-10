@@ -148,20 +148,6 @@ function classifySeedreamError(error: unknown): Error {
       'Retry with a supported prompt and endpoint.'
     )
   }
-  if (status === 401 || status === 403) {
-    return new PublicImageError(
-      'UPSTREAM_AUTH',
-      'The Seedream endpoint refused access.',
-      'Check IMAGE_API_KEY and model access.'
-    )
-  }
-  if (status === 429) {
-    return new PublicImageError(
-      'UPSTREAM_RATE_LIMIT',
-      'The Seedream endpoint rate limited the request.',
-      'Wait and retry.'
-    )
-  }
   return classifyImageStatus(status)
 }
 

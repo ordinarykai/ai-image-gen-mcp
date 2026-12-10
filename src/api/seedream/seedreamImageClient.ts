@@ -2,7 +2,7 @@ import type { NormalizedImage } from '../../types/image.js'
 import type { ImageOutputFormat } from '../../types/mcp.js'
 import { PublicImageError } from '../../utils/errors.js'
 import { isImageOutputFormat } from '../../utils/mimeUtils.js'
-import { classifyImageStatus, UpstreamImageError } from '../errorClassification.js'
+import { UpstreamImageError } from '../errorClassification.js'
 import type { ResolvedImageJob } from '../imageClient.js'
 import { createImageFetch, normalizeJobImage, readImageResponseJson } from '../imageTransport.js'
 import { toBase64 } from '../inputImages.js'
@@ -108,9 +108,6 @@ export async function executeSeedreamImage(job: ResolvedImageJob): Promise<Norma
     body: JSON.stringify(buildBody(job, outputFormat)),
     signal: job.signal,
   })
-  if (!response.ok) {
-    throw classifyImageStatus(response.status)
-  }
   const payload = await readImageResponseJson(response, job.signal)
   return normalizeJobImage(job, readSingleImage(payload), {
     ...(outputFormat && { outputFormat }),
