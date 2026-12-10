@@ -29,7 +29,7 @@ description: 多平台生图服务重构的实施任务
 
 **独立验收** 使用模拟 OpenAI 端点运行真实 stdio 子进程。缺失或空模型、错误配置和旧覆盖均产生零上游请求。逐一验证省略时的 `auto` 和合同中的全部原生质量取值，检查网关别名在上游原样使用，并打开成功返回的文件 URI。
 
-- [ ] T010 [P] [US1] 更新 `src/utils/__tests__/config.test.ts` 和 `src/__tests__/index.test.ts`，覆盖配置合同中的模型缺失或空白、模型标识字节边界、别名和配置冲突、无效端点、凭证、旧环境变量与其他平台原生变量。验证启动非零退出及简短 stderr、stdout 只走 MCP、`tools/list` 无须加载 OpenAI SDK。
+- [X] T010 [P] [US1] 更新 `src/utils/__tests__/config.test.ts` 和 `src/__tests__/index.test.ts`，覆盖配置合同中的模型缺失或空白、模型标识字节边界、别名和配置冲突、无效端点、凭证、旧环境变量与其他平台原生变量。验证启动非零退出及简短 stderr、stdout 只走 MCP、`tools/list` 无须加载 OpenAI SDK。
 - [ ] T011 [P] [US1] 将 `src/api/__tests__/openaiImageClient.test.ts` 迁到 `src/api/openai/__tests__/openaiImageClient.test.ts`。以本地 HTTP 捕获确认六种原生质量和省略策略、别名仍为实际上游模型、生成路径及认证、默认尺寸与原生选项校验。保留适用于后续编辑的回归夹具。
 - [ ] T012 [P] [US1] 更新 `src/server/__tests__/mcpServer.test.ts`，验证所绑定能力生成 `tools/list` schema，直接提交旧 `model`、`provider`、`quality` 或未知字段均短错且零上游请求，成功响应只包含合同规定的文件引用与元数据。将旧的会话切换和跨平台缓存断言替换为实例绑定回归。
 - [ ] T013 [US1] 在 `src/business/inputValidator.ts` 实现[工具合同](contracts/generate-image.md)的严格公开参数及迁移校验，从绑定能力生成 schema 与运行校验所需参数规则。校验选项组合和扩展名偏好，保留原始提示词。实现 `data-model.md` 中的 `GenerateImageRequest.prompt`、`GenerateImageRequest.fileName`、`GenerateImageRequest.inputImagePaths`、`GenerateImageRequest.imageSize`、`GenerateImageRequest.aspectRatio`、`GenerateImageRequest.transparentBackground`、`GenerateImageRequest.outputFormat` 和 `GenerateImageRequest.useGoogleSearch`。T012 先落地。

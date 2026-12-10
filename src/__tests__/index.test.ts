@@ -7,6 +7,42 @@ import { describe, expect, it } from 'vitest'
 describe('package entry point', () => {
   const projectRoot = fileURLToPath(new URL('../..', import.meta.url))
 
+  it.each([
+    [{ IMAGE_MODEL: undefined }, 'IMAGE_MODEL'],
+    [{ IMAGE_MODEL: '  ' }, 'IMAGE_MODEL'],
+    [{ IMAGE_API_KEY: '' }, 'IMAGE_API_KEY'],
+    [{ IMAGE_API_BASE_URL: 'https://user@host/v1' }, 'IMAGE_API_BASE_URL'],
+    [{ IMAGE_QUALITY: '' }, 'IMAGE_QUALITY'],
+    [{ SKIP_PROMPT_ENHANCEMENT: '' }, 'SKIP_PROMPT_ENHANCEMENT'],
+    [{ GEMINI_THINKING_LEVEL: 'high' }, 'GEMINI_THINKING_LEVEL'],
+    [{ IMAGE_MODEL: 'relay' }, 'IMAGE_MODEL_PROFILE'],
+    [{ IMAGE_MODEL_PROFILE: 'gpt-image-2.6-sunburst' }, 'IMAGE_MODEL_PROFILE'],
+  ])('rejects invalid startup configuration %j', (overrides, setting) => {
+    const env = { ...process.env }
+    for (const name of Object.keys(env)) {
+      if (/^(IMAGE_|OPENAI_IMAGE_|GEMINI_THINKING_|SEEDREAM_OPTIMIZE_|SKIP_PROMPT_)/.test(name)) {
+        delete env[name]
+      }
+    }
+    Object.assign(env, {
+      IMAGE_MODEL: 'gpt-image-2.6-flare',
+      IMAGE_API_KEY: 'test-key',
+      ...overrides,
+    })
+    const result = spawnSync(process.execPath, ['dist/index.js'], {
+      cwd: projectRoot,
+      env,
+      encoding: 'utf8',
+      timeout: 5000,
+    })
+
+    expect(result.error).toBeUndefined()
+    expect(result.status).not.toBe(0)
+    expect(result.stdout).toBe('')
+    expect(result.stderr).toContain(setting)
+    expect(Buffer.byteLength(result.stderr)).toBeLessThanOrEqual(2048)
+  })
+
   it('directs the former skills installer to the standalone repository', () => {
     const result = spawnSync(process.execPath, ['dist/index.js', 'skills', 'install', '--help'], {
       cwd: projectRoot,
@@ -40,6 +76,11 @@ describe('package entry point', () => {
       ],
       cwd: projectRoot,
       stderr: 'pipe',
+      env: {
+        ...process.env,
+        IMAGE_MODEL: 'gpt-image-2.6-flare',
+        IMAGE_API_KEY: 'test-key',
+      },
     })
     const client = new Client({ name: 'entry-point-test', version: '1.0.0' })
 
