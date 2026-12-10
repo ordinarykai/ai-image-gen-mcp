@@ -1,6 +1,7 @@
 import fs, { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { deflateSync } from 'node:zlib'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { classifyImageStatus } from '../../api/errorClassification.js'
@@ -549,5 +550,18 @@ describe('request and output boundaries', () => {
     const uri = expectDefined(readPath(payload, 'resource', 'uri'), 'resource uri')
     expect(typeof uri).toBe('string')
     expect(bound(result)).toBeLessThanOrEqual(2048)
+  })
+
+  it('preserves an unrecognized suffix and leaves the existing stem untouched', async () => {
+    const previous = resolve(outputDir, 'poster.png')
+    await writeFile(previous, PNG_ALPHA)
+    const result = await impl.callTool('generate_image', { prompt: 'test', fileName: 'poster.v2' })
+    expect(result.isError).toBe(false)
+    const payload = parseToolPayload(result)
+    const uri = readPath(payload, 'resource', 'uri')
+    expect(readPath(payload, 'resource', 'name')).toBe('poster.v2.png')
+    expect(typeof uri === 'string' && fileURLToPath(uri)).toBe(resolve(outputDir, 'poster.v2.png'))
+    expect(await readFile(resolve(outputDir, 'poster.v2.png'))).toEqual(PNG)
+    expect(await readFile(previous)).toEqual(PNG_ALPHA)
   })
 })

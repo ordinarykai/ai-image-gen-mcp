@@ -118,9 +118,7 @@ export function createOutputPlan(options: CreateOutputPlanOptions): OutputPlan {
     ) {
       continue
     }
-    const candidateName = fileMime
-      ? reconcileFileNameExtension(preferred, mimeType)
-      : reconcileFileNameExtension(preferred.replace(/\.[^.]*$/u, ''), mimeType)
+    const candidateName = reconcileFileNameExtension(preferred, mimeType)
     const extension = path.extname(candidateName)
     const fileName = candidateName.slice(0, -extension.length) + extension.toLowerCase()
     const filePath = path.join(outputDir, fileName)
