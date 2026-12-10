@@ -8,6 +8,8 @@
 
 ## 首轮平台合同
 
+下表按平台代表模型描述请求协议；同平台多个在售模型共用该协议，但各自的能力档独立决定尺寸、比例、格式、透明度与原生选项取值域（完整清单见 [实例配置](configuration.md)）。例如 Gemini 2.5 Flash Image 不支持思考与搜索且仅 `1K`，Seedream 4.5/4.0 仅 `jpeg`。已停用或弃用的型号不注册。
+
 | 选项 | OpenAI 2.6 Flare／Sunburst | Gemini Nano Banana 3 | Seedream 5.0 Pro |
 | --- | --- | --- | --- |
 | 生图及编辑 | `/images/generations` JSON，`/images/edits` 有序 multipart。 | `v1beta :generateContent`，依序内联参考图，再发送提示词。 | `/images/generations`，一张参考图用数据 URL 字符串，多张用有序数组。 |

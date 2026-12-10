@@ -15,11 +15,13 @@
 
 使用真实模型时 `IMAGE_MODEL_PROFILE` 可省略。使用兼容网关的 OpenAI 别名时，例如 `IMAGE_MODEL=relay-image-v2`，同时设置 `IMAGE_MODEL_PROFILE=gpt-image-2.6-flare`。上游收到 `relay-image-v2`。ModelArk 原生推理端点 ID 同样可以显式绑定。
 
+已注册模型即能力配置标识，可免 `IMAGE_MODEL_PROFILE` 直接使用；每个模型按自身能力档校验尺寸、格式、透明度与原生选项。仅注册当前在售主流模型，已停用型号（如 `gpt-image-1`、`gpt-image-1-mini`、`gpt-image-1.5`）与弃用预览版（如 `gemini-2.5-flash-image-preview`）不注册。
+
 | `IMAGE_PROVIDER` | 能力配置标识 | 原生变量 | 取值及默认行为 |
 | --- | --- | --- | --- |
-| `openai` | `gpt-image-2.6-flare`、`gpt-image-2.6-sunburst` | `OPENAI_IMAGE_QUALITY` | `auto`、`low`、`medium`、`high`、`xhigh`、`max`。默认 `auto`，显式发给上游。 |
-| `gemini` | `gemini-nano-banana-3` | `GEMINI_THINKING_LEVEL` | `minimal`、`medium`、`high`。默认 `medium`，使用 REST 对应的原生枚举。 |
-| `seedream` | `dola-seedream-5-0-pro-260628` | `SEEDREAM_OPTIMIZE_PROMPT_MODE` | `standard`、`fast`。默认 `standard`，通过图像请求发送。 |
+| `openai` | `gpt-image-2.6-flare`、`gpt-image-2.6-sunburst`、`gpt-image-2.5-flare`、`gpt-image-2.5-sunburst` | `OPENAI_IMAGE_QUALITY` | `auto`、`low`、`medium`、`high`、`xhigh`、`max`。默认 `auto`，显式发给上游。2.5 档尺寸仅 `1K`/`2K`，2.6 档含 `4K`。 |
+| `gemini` | `gemini-nano-banana-3`、`gemini-3-pro-image`、`gemini-3.1-flash-image`、`gemini-nano-banana-2.1`、`gemini-2.5-flash-image` | `GEMINI_THINKING_LEVEL` | `minimal`、`medium`、`high`。默认 `medium`，使用 REST 对应的原生枚举。`gemini-2.5-flash-image` 不支持思考与搜索，设置该变量启动失败且不发送 `thinkingConfig`；3.1-flash 与 2.1 额外支持 `1:4`/`1:8`/`4:1`/`8:1` 比例。 |
+| `seedream` | `dola-seedream-5-0-pro-260628`、`doubao-seedream-5-0-flash-260915`、`doubao-seedream-5-0-260128`、`doubao-seedream-4-5-251128`、`doubao-seedream-4-0-250828` | `SEEDREAM_OPTIMIZE_PROMPT_MODE` | `standard`、`fast`。默认 `standard`，通过图像请求发送。仅 5.0-pro 与 4.0 接受 `fast`；4.5/4.0 仅 `jpeg`，5.0-flash/5.0-lite 仅 `standard`。 |
 
 各原生变量只能用于相应平台和支持该项的模型能力配置。后续模型若按原生接口省略该项，应在相应平台文档列出省略行为，手动设置时返回配置错误。
 

@@ -8,7 +8,16 @@ IMAGE_MODEL=gpt-image-2.6-flare
 IMAGE_API_KEY=你的密钥
 ```
 
-`IMAGE_MODEL` 必填。首轮能力配置支持 `gpt-image-2.6-flare` 与 `gpt-image-2.6-sunburst`，两者共用文生图与有序 multipart 编辑能力。使用兼容网关别名时，用 `IMAGE_MODEL_PROFILE` 绑定到同平台能力，上游仍收到 `IMAGE_MODEL` 原值：
+`IMAGE_MODEL` 必填。当前在售能力配置支持四个模型，均免 `IMAGE_MODEL_PROFILE`：
+
+| 模型 | 尺寸档位 | 定位 |
+| --- | --- | --- |
+| `gpt-image-2.6-flare` | `1K` / `2K` / `4K` | 2.6 系列，支持 4K |
+| `gpt-image-2.6-sunburst` | `1K` / `2K` / `4K` | 2.6 系列，编辑精度优先 |
+| `gpt-image-2.5-flare` | `1K` / `2K` | 2.5 系列；官方标注 2560×1440 以上为实验性 |
+| `gpt-image-2.5-sunburst` | `1K` / `2K` | 2.5 系列，编辑精度优先 |
+
+四者共用文生图与有序 multipart 编辑能力，原生质量取值域相同。已停用的 `gpt-image-1`、`gpt-image-1-mini`、`gpt-image-1.5` 不再注册。使用兼容网关别名时，用 `IMAGE_MODEL_PROFILE` 绑定到同平台能力，上游仍收到 `IMAGE_MODEL` 原值：
 
 ```sh
 IMAGE_MODEL=relay-image-v2
@@ -25,7 +34,7 @@ IMAGE_MODEL_PROFILE=gpt-image-2.6-flare
 
 ## 尺寸、比例与格式
 
-`imageSize` 取 `1K`、`2K`、`4K`，`aspectRatio` 取能力表列出的比例。服务按所选比例换算为原生像素尺寸：短边与长边按 16 对齐，单边不超过 3,840，总像素在 655,360 至 8,294,400 之间，长短边比不超过 3。省略时沿用 1K、1:1 行为。
+`imageSize` 取值取决于所选模型：2.6 系列支持 `1K`、`2K`、`4K`，2.5 系列仅 `1K`、`2K`。`aspectRatio` 取能力表列出的比例。服务按所选比例换算为原生像素尺寸：短边与长边按 16 对齐，单边不超过 3,840，总像素在 655,360 至 8,294,400 之间，长短边比不超过 3。省略时沿用 1K、1:1 行为。
 
 `outputFormat` 或文件名扩展名可选 `png`、`jpeg`；两者同时给出必须一致。普通输出省略时沿用 PNG。透明背景需 `transparentBackground: true` 且输出 PNG，服务发送 `background: "transparent"`。
 

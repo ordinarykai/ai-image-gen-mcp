@@ -8,7 +8,17 @@ IMAGE_MODEL=gemini-nano-banana-3
 IMAGE_API_KEY=你的密钥
 ```
 
-首轮能力配置为 `gemini-nano-banana-3`。使用 Developer API 兼容端点时，用 `IMAGE_MODEL_PROFILE` 把网关别名绑定到该能力；上游始终收到 `IMAGE_MODEL` 原值。
+当前在售能力配置共五个模型，均免 `IMAGE_MODEL_PROFILE`：
+
+| 模型 | 尺寸档位 | 思考级别 | 联网搜索 | 比例 |
+| --- | --- | --- | --- | --- |
+| `gemini-nano-banana-3` | `1K` / `2K` / `4K` | 支持 | 支持 | 常规 |
+| `gemini-3-pro-image` | `1K` / `2K` / `4K` | 支持 | 支持 | 常规 |
+| `gemini-3.1-flash-image` | `1K` / `2K` / `4K` | 支持 | 支持 | 含 `1:4` / `1:8` / `4:1` / `8:1` |
+| `gemini-nano-banana-2.1` | `1K` / `2K` / `4K` | 支持 | 支持 | 含 `1:4` / `1:8` / `4:1` / `8:1` |
+| `gemini-2.5-flash-image` | 仅 `1K` | 不支持 | 不支持 | 常规 |
+
+已弃用的 `gemini-2.5-flash-image-preview` 不再注册。使用 Developer API 兼容端点时，用 `IMAGE_MODEL_PROFILE` 把网关别名绑定到同平台能力；上游始终收到 `IMAGE_MODEL` 原值。
 
 ## 端点与协议
 
@@ -16,7 +26,7 @@ IMAGE_API_KEY=你的密钥
 
 ## 原生思考级别
 
-`GEMINI_THINKING_LEVEL` 取 `minimal`、`medium`、`high`，默认 `medium`，映射为 REST 的 `thinkingConfig.thinkingLevel`。设置为不支持的值会在本地启动失败。
+`GEMINI_THINKING_LEVEL` 取 `minimal`、`medium`、`high`，默认 `medium`，映射为 REST 的 `thinkingConfig.thinkingLevel`。设置为不支持的值会在本地启动失败。`gemini-2.5-flash-image` 不支持思考级别：为该模型设置此变量会启动失败，请求中不会发送 `thinkingConfig`。
 
 ## 尺寸、比例、格式与搜索
 
@@ -24,7 +34,7 @@ IMAGE_API_KEY=你的密钥
 
 显式 `outputFormat` 发送 `generationConfig.responseFormat.image`，`mimeType` 为 `IMAGE_PNG` 或 `IMAGE_JPEG`，`delivery` 为 `INLINE`。省略格式时接受上游返回的支持类型。
 
-`useGoogleSearch: true` 仅在支持搜索的能力配置中列出，发送 `tools[].googleSearch.searchTypes` 的网页与图片搜索。
+`useGoogleSearch: true` 仅在支持搜索的能力配置中列出，发送 `tools[].googleSearch.searchTypes` 的网页与图片搜索；`gemini-2.5-flash-image` 不支持搜索，该参数在其 schema 中不出现。
 
 参考图内联正文必须小于 20,000,000 字节；该限制按完整 UTF-8 JSON 信封与 Base64 膨胀后计算，在读取与编码图片前估算。
 
