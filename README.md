@@ -1,21 +1,22 @@
 # ai-image-gen-mcp
 
-通过 Codex、Cursor、Claude Code 或其他 MCP 客户端生成和编辑图片。服务在启动时绑定一个平台、一个显式模型及其能力配置，直接发送调用者准备好的提示词，并把生成的图片保存为本地文件，向客户端返回文件 URI。
+通过 Codex、Cursor、Claude Code 或其他 MCP 客户端生成和编辑图片。服务仅负责透传调用者准备好的提示词、调用上游生成或编辑图片，并将结果保存到本地，向客户端返回文件 URI。
 
-一个 MCP 进程只服务一个平台。需要多个平台时，分别运行多个实例。
+服务不内置提示词改写或扩写逻辑。提示词优化方面，服务仅透传 Seedream 的原生优化参数。如需在发送前优化提示词，请在客户端配合外部 [`image-prompt-guide` Skill](#可选提示词-skill) 使用。
 
 ## 功能
 
 - 文生图与有序参考图编辑，一次交付一张图片。
 - 平台原生选项由部署环境变量控制：OpenAI 原生质量、Gemini 思考级别、Seedream 提示词优化模式。
-- 直接发送完整提示词，保留引号内的文字和各参考图的角色描述。可选的 `image-prompt-guide` Skill 帮助编写提示词，但服务本身不改写提示词。
 - 请求在文件、字节预算和并发名额内执行；工具只返回文件引用和少量元数据。
 
 ## 快速开始
 
 需要 Node.js 22.23.4 及更新的 22.x、24.22.1 及更新的 24.x，或 26.12.1 及更高版本，还需要支持 MCP 的客户端和所选服务商的 API 密钥。
 
-每个实例必须设置 `IMAGE_MODEL`。各平台文档给出可用模型标识和能力配置：
+**同一时间，当前 MCP 进程只绑定一个平台和一个显式模型。不支持在进程内动态切换、多平台并行路由或多实例并存。如需更换模型或服务商，请直接修改当前 MCP 配置中的 `IMAGE_PROVIDER`、`IMAGE_MODEL` 等环境变量，然后重启客户端。**
+
+`IMAGE_MODEL` 必填。各平台文档列出了可用的模型标识和能力配置。
 
 - [OpenAI](docs/providers/openai.md)
 - [Gemini](docs/providers/gemini.md)
@@ -61,13 +62,21 @@ IMAGE_API_KEY = "你的图片 API 密钥"
 
 ### Claude Code
 
-在项目目录运行以下命令，并替换密钥占位值。
+在项目目录运行适用于当前系统的命令，并替换密钥占位值。请勿将 API 密钥提交到版本控制。
+
+**macOS / Linux**
 
 ```bash
 claude mcp add --env "IMAGE_PROVIDER=openai" --env "IMAGE_MODEL=gpt-image-2.6-flare" --env "IMAGE_API_KEY=你的图片API密钥" --transport stdio ai-image-gen-mcp -- npx -y ai-image-gen-mcp
 ```
 
-在原生 Windows 上，将 `command` 改为 `cmd.exe`、`args` 改为 `["/d", "/c", "npx", "-y", "ai-image-gen-mcp"]`（Claude Code 则在 `--` 后使用 `cmd.exe /d /c npx -y ai-image-gen-mcp`）。请勿将 API 密钥提交到版本控制。
+**Windows 原生 PowerShell**
+
+```powershell
+claude mcp add --env "IMAGE_PROVIDER=openai" --env "IMAGE_MODEL=gpt-image-2.6-flare" --env "IMAGE_API_KEY=你的图片API密钥" --transport stdio ai-image-gen-mcp -- cmd.exe /d /c npx -y ai-image-gen-mcp
+```
+
+在原生 Windows 上使用 Codex 或 Cursor 时，将 `command` 改为 `cmd.exe`，将 `args` 改为 `["/d", "/c", "npx", "-y", "ai-image-gen-mcp"]`。
 
 ## 最小调用
 
@@ -91,7 +100,7 @@ claude mcp add --env "IMAGE_PROVIDER=openai" --env "IMAGE_MODEL=gpt-image-2.6-fl
 
 ## 可选提示词 Skill
 
-可以安装 [image-prompt-guide](https://github.com/ordinarykai/skills/blob/main/skills/image-prompt-guide/SKILL.md)，让客户端生成更完整的画面描述与参考图分工。服务直接发送最终提示词，不执行任何扩写或改写。
+可以安装 [image-prompt-guide](https://github.com/ordinarykai/skills/blob/main/skills/image-prompt-guide/SKILL.md)，让客户端在调用工具前完善画面描述与参考图分工。
 
 ```sh
 npx skills add ordinarykai/skills --skill image-prompt-guide
@@ -115,13 +124,25 @@ npx skills add ordinarykai/skills --skill image-prompt-guide
 |---|---|---|
 | `IMAGE_PROVIDER` | `openai` | 平台，可选 `gemini`、`openai` 或 `seedream` |
 | `IMAGE_MODEL` | 无，必填 | 所选端点接受的模型、部署标识或推理端点 ID，最多 128 UTF-8 字节 |
-| `IMAGE_MODEL_PROFILE` | 由模型决定 | 未知别名须绑定同平台已核验的能力配置，详见配置合同 |
+| `IMAGE_MODEL_PROFILE` | 由模型决定 | 已注册模型自动匹配。网关别名须绑定同平台的能力配置，合法取值见 [配置合同](specs/001-multi-platform-refactor/contracts/configuration.md#模型能力配置) |
 | `IMAGE_API_KEY` | 无，必填 | 仅发送给该实例绑定端点的凭证 |
 | `IMAGE_API_BASE_URL` | 各平台默认地址 | 平台兼容的绝对 HTTP(S) 基础地址，禁止内嵌凭证、查询和片段 |
 | `IMAGE_OUTPUT_DIR` | `./image` | 输出目录，绝对路径或相对进程工作目录 |
 | `OPENAI_IMAGE_QUALITY` | `auto` | 仅 OpenAI 实例，见 [OpenAI 文档](docs/providers/openai.md) |
 | `GEMINI_THINKING_LEVEL` | `medium` | 仅 Gemini 实例，见 [Gemini 文档](docs/providers/gemini.md) |
 | `SEEDREAM_OPTIMIZE_PROMPT_MODE` | `standard` | 仅 Seedream 实例，见 [Seedream 文档](docs/providers/seedream.md) |
+
+使用 OpenAI 兼容网关（Relay）时，可在当前 MCP 配置中设置以下环境变量。将地址、模型别名和密钥换成网关提供的值。
+
+```dotenv
+IMAGE_PROVIDER=openai
+IMAGE_API_BASE_URL=https://relay.example.com/v1
+IMAGE_MODEL=relay-image-v2
+IMAGE_MODEL_PROFILE=gpt-image-2.6-flare
+IMAGE_API_KEY=你的网关密钥
+```
+
+服务使用 `gpt-image-2.6-flare` 的能力配置做本地校验，网关收到的模型名为 `relay-image-v2`。基础地址须包含 `/v1` 或网关的等效前缀，详见 [OpenAI 文档](docs/providers/openai.md#端点)。
 
 平台原生变量只能在对应平台的实例上设置，其他平台的原生变量会导致启动失败。`IMAGE_QUALITY` 与 `SKIP_PROMPT_ENHANCEMENT` 已废弃，启动时给出移除提示。
 
@@ -131,7 +152,7 @@ npx skills add ordinarykai/skills --skill image-prompt-guide
 
 | 参数 | 类型 | 说明 |
 |---|---|---|
-| `prompt` | 字符串，必填 | 完整提示词，去空白后非空，最长 4,000 字符，原文发送 |
+| `prompt` | 字符串，必填 | 完整提示词，去空白后非空，最长 4,000 字符。Seedream 使用尺寸档位或省略尺寸时，会按显式 `aspectRatio` 附加固定比例说明，见 [Seedream 文档](docs/providers/seedream.md#尺寸与比例) |
 | `fileName` | 字符串 | 输出叶文件名，`.png`/`.jpg`/`.jpeg` 表达格式偏好 |
 | `inputImagePaths` | 字符串数组 | 有序参考图绝对路径。省略为文生图，提供则为编辑；数量与格式受模型能力约束 |
 | `imageSize` | 字符串 | 模型支持的档位或合法像素尺寸，见各平台文档 |

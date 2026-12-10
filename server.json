@@ -21,7 +21,7 @@
       "environmentVariables": [
         {
           "name": "IMAGE_PROVIDER",
-          "description": "Platform bound at startup: 'openai' (default), 'gemini', or 'seedream'. Run one instance per platform",
+          "description": "Platform bound at startup: 'openai' (default), 'gemini', or 'seedream'. To switch platforms or models, edit the existing MCP configuration and restart the client.",
           "isRequired": false,
           "format": "string",
           "isSecret": false
