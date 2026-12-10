@@ -113,3 +113,9 @@ description: 多平台生图服务重构的实施任务
 1. 完成准备和公共基础，交付 US1 的 OpenAI 文生图 MVP。执行 US1 的独立验收。
 2. 接通 US2 的编辑预检、并发和失败生命周期。验证公共工作流后完成 US4 的三平台支持和提示词迁移，复跑 HTTP 编辑取消场景。
 3. 完成 US3 的测试平台和文档，清理发布面。用现有质量检查、独立基准和可运行的真实端点场景完成整体验收。
+
+## Phase 8: Convergence
+
+- [X] T042 CRITICAL: 删除遗留的通用质量与提示词增强兼容层及只验证旧行为的测试，包括 `src/types/mcp.ts` 中的 `IMAGE_QUALITY_VALUES`、`ImageQuality`、`IMAGE_CATEGORY_VALUES`、`ImageCategory`、`GenerateImageParams` 旧字段，`src/utils/config.ts` 中的 `Config.skipPromptEnhancement`、`Config.imageQuality`、`isImageQuality`、`DEFAULT_CONFIG.imageQuality`、`validateConfig`、`getConfig`、`validateProviderCredentials`（保留生产路径 `readInstanceConfig` 与 `LEGACY_IMAGE_SETTINGS` 迁移诊断），`src/business/inputValidator.ts` 中的旧 `validateGenerateImageParams`，以及 `src/utils/__tests__/config.test.ts` 与 `src/business/__tests__/inputValidator.test.ts` 中只断言旧入口被接受或校验的用例；`FIELD_MIGRATIONS` 的迁移拒绝回归须保留 per Constitution III (contradicts)
+- [ ] T043 清除 T037 未完成的废弃库导出与无效配置：从 `src/index.ts` 移除 `createMCPServer`、`MCPServerImpl`、`MCPServerConfig` 的库级导出与已退休的 `skills` CLI 分支，从 `src/types/mcp.ts` 和 `src/server/mcpServer.ts` 移除未生效的 `defaultOutputDir`，并删除 `src/__tests__/index.test.ts` 中对应的旧分支断言，保留 CLI 入口、惰性加载与真实 stdio 回归 per FR-011 (partial)
+- [ ] T044 从 `package.json` 的 `keywords` 移除已废弃的 `prompt-enhancement` 关键字，核对 `README.md` 与 `server.json` 无同类残留 per FR-011 (partial)

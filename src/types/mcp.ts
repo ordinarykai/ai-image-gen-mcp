@@ -1,47 +1,6 @@
-export const ASPECT_RATIO_VALUES = [
-  '1:1',
-  '1:4',
-  '1:8',
-  '2:3',
-  '3:2',
-  '3:4',
-  '4:1',
-  '4:3',
-  '4:5',
-  '5:4',
-  '8:1',
-  '9:16',
-  '16:9',
-  '21:9',
-] as const
-
-export type AspectRatio = (typeof ASPECT_RATIO_VALUES)[number]
-
-export const IMAGE_SIZE_VALUES = ['1K', '2K', '4K'] as const
-
-export type ImageSize = (typeof IMAGE_SIZE_VALUES)[number]
-
 export type ImageOutputFormat = 'png' | 'jpeg'
 
-export const IMAGE_QUALITY_VALUES = ['fast', 'balanced', 'quality'] as const
-
-export type ImageQuality = (typeof IMAGE_QUALITY_VALUES)[number]
-
-export const IMAGE_CATEGORY_VALUES = [
-  'photo',
-  'illustration',
-  'asset',
-  'ui-screen',
-  'graphic-design',
-  'diagram',
-  'pattern-texture',
-] as const
-
-export type ImageCategory = (typeof IMAGE_CATEGORY_VALUES)[number]
-
-export const IMAGE_PROVIDER_VALUES = ['gemini', 'openai', 'seedream'] as const
-
-export type ImageProvider = (typeof IMAGE_PROVIDER_VALUES)[number]
+export type ImageProvider = 'gemini' | 'openai' | 'seedream'
 
 export const GEMINI_IMAGE_MODEL = 'gemini-nano-banana-3'
 
@@ -54,23 +13,6 @@ export interface GenerateImageRequest {
   readonly transparentBackground?: boolean
   readonly outputFormat?: ImageOutputFormat
   readonly useGoogleSearch?: boolean
-}
-
-export interface GenerateImageParams {
-  prompt: string
-  fileName?: string
-  inputImagePaths?: string[]
-  blendImages?: boolean
-  maintainCharacterConsistency?: boolean
-  useWorldKnowledge?: boolean
-  useGoogleSearch?: boolean
-  transparentBackground?: boolean
-  aspectRatio?: AspectRatio
-  imageSize?: ImageSize
-  purpose?: string
-  category?: ImageCategory
-  quality?: ImageQuality
-  provider?: ImageProvider
 }
 
 export interface MCPServerConfig {
