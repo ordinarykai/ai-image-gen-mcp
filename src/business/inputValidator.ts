@@ -1,7 +1,7 @@
 import { extname, isAbsolute } from 'node:path'
 import type { ListToolsResult } from '@modelcontextprotocol/sdk/types.js'
 import type { ImageProvider, ModelCapabilities } from '../api/imageClient.js'
-import type { GenerateImageRequest } from '../types/mcp.js'
+import type { GenerateImageRequest, InlineImageReference } from '../types/mcp.js'
 import type { Result } from '../types/result.js'
 import { Err, Ok } from '../types/result.js'
 import { InputValidationError, PublicImageError } from '../utils/errors.js'
@@ -107,6 +107,7 @@ export function createGenerateImageSchema(capabilities: ModelCapabilities): Gene
     type: 'object',
     additionalProperties: false,
     required: ['prompt'],
+    ...(capabilities.edit && { not: { required: ['inputImagePaths', 'inputImages'] } }),
     properties: {
       prompt: {
         type: 'string',
@@ -124,7 +125,27 @@ export function createGenerateImageSchema(capabilities: ModelCapabilities): Gene
           items: { type: 'string', minLength: 1 },
           minItems: 1,
           maxItems: capabilities.edit.maxReferences,
-          description: 'Absolute reference image paths in prompt order. Omit for text-to-image.',
+          description:
+            'Absolute reference image paths in prompt order. Use one reference input field.',
+        },
+        inputImages: {
+          type: 'array',
+          minItems: 1,
+          maxItems: capabilities.edit.maxReferences,
+          description: 'Inline reference images in prompt order. Use one reference input field.',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['mimeType', 'data'],
+            properties: {
+              mimeType: { type: 'string', enum: capabilities.edit.referenceMimeTypes },
+              data: {
+                type: 'string',
+                minLength: 4,
+                description: 'Standard padded Base64 image bytes.',
+              },
+            },
+          },
         },
       }),
       ...((sizes.length > 0 || allowsPixels) && { imageSize }),
@@ -179,6 +200,41 @@ function validateReferencePaths(value: unknown, maximum: number): value is strin
         Buffer.byteLength(entry, 'utf8') <= MAX_REFERENCE_PATH_BYTES
     )
   )
+}
+
+function readInlineImages(
+  value: unknown,
+  edit: ModelCapabilities['edit']
+): InlineImageReference[] | undefined {
+  if (value === undefined) {
+    return undefined
+  }
+  if (!edit || !Array.isArray(value) || value.length === 0 || value.length > edit.maxReferences) {
+    throw new PublicImageError(
+      'INVALID_INPUT',
+      'Invalid inputImages.',
+      'Use a non-empty array of inline images within the model limits.'
+    )
+  }
+  return value.map((item: unknown, index: number) => {
+    const mimeType = edit.referenceMimeTypes.find(
+      (mime) => isPlainObject(item) && item['mimeType'] === mime
+    )
+    if (
+      mimeType &&
+      isPlainObject(item) &&
+      Object.keys(item).length === 2 &&
+      typeof item['data'] === 'string'
+    ) {
+      return { mimeType, data: item['data'] }
+    }
+    throw new PublicImageError(
+      'INVALID_INPUT',
+      'Invalid inline reference image.',
+      'Provide only a supported mimeType and a Base64 data string.',
+      { inputIndex: index + 1 }
+    )
+  })
 }
 
 function validateOperationOptions(
@@ -240,6 +296,7 @@ function validateBoundFields(
     if (!Object.hasOwn(properties, field)) {
       if (
         field === 'inputImagePaths' ||
+        field === 'inputImages' ||
         field === 'useGoogleSearch' ||
         field === 'transparentBackground' ||
         field === 'outputFormat' ||
@@ -269,6 +326,32 @@ function validateBoundFields(
   }
 }
 
+function readReferenceFields(
+  input: Record<string, unknown>,
+  edit: ModelCapabilities['edit']
+): Pick<GenerateImageRequest, 'inputImagePaths' | 'inputImages'> {
+  const paths = input['inputImagePaths']
+  const images = readInlineImages(input['inputImages'], edit)
+  if (paths === undefined) {
+    return images === undefined ? {} : { inputImages: images }
+  }
+  if (images !== undefined) {
+    throw new PublicImageError(
+      'INVALID_INPUT',
+      'Reference input fields are mutually exclusive.',
+      'Use either inputImagePaths or inputImages.'
+    )
+  }
+  if (!validateReferencePaths(paths, edit?.maxReferences ?? 0)) {
+    throw new PublicImageError(
+      'INVALID_INPUT',
+      'Invalid inputImagePaths.',
+      'Use a non-empty array of absolute image paths within the model limits.'
+    )
+  }
+  return { inputImagePaths: paths }
+}
+
 function readBoundRequest(
   input: unknown,
   capabilities: ModelCapabilities,
@@ -286,24 +369,14 @@ function readBoundRequest(
   if (!prompt.success) {
     throw new PublicImageError('INVALID_INPUT', prompt.error.message, prompt.error.suggestion)
   }
-  const paths = input['inputImagePaths']
-  const operation = paths === undefined ? 'generate' : 'edit'
+  const references = readReferenceFields(input, capabilities.edit)
+  const operation = references.inputImagePaths || references.inputImages ? 'edit' : 'generate'
   const rules = capabilities[operation]
   if (!rules) {
     throw new PublicImageError(
       'UNSUPPORTED_OPTION',
       'This operation is unavailable.',
       'Use a model that supports the requested operation.'
-    )
-  }
-  if (
-    paths !== undefined &&
-    !validateReferencePaths(paths, capabilities.edit?.maxReferences ?? 0)
-  ) {
-    throw new PublicImageError(
-      'INVALID_INPUT',
-      'Invalid inputImagePaths.',
-      'Use a non-empty array of absolute image paths within the model limits.'
     )
   }
   const name = readOptionalString(input, 'fileName')
@@ -318,7 +391,7 @@ function readBoundRequest(
     request: {
       prompt: prompt.data,
       ...(fileName !== undefined && { fileName }),
-      ...(paths !== undefined && { inputImagePaths: paths }),
+      ...references,
       ...(imageSize !== undefined && { imageSize }),
       ...(aspectRatio !== undefined && { aspectRatio }),
       ...(outputFormat !== undefined && { outputFormat }),

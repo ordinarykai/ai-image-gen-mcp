@@ -1,9 +1,17 @@
+import type { ImageMimeType } from './image.js'
+
 export type ImageOutputFormat = 'png' | 'jpeg'
+
+export interface InlineImageReference {
+  readonly mimeType: ImageMimeType
+  readonly data: string
+}
 
 export interface GenerateImageRequest {
   readonly prompt: string
   readonly fileName?: string
   readonly inputImagePaths?: readonly string[]
+  readonly inputImages?: readonly InlineImageReference[]
   readonly imageSize?: string
   readonly aspectRatio?: string
   readonly transparentBackground?: boolean

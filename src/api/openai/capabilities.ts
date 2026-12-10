@@ -95,7 +95,9 @@ export const openAIImageProvider: ImageProvider = {
     }
     if (
       validated.data.operation !== input.operation ||
-      (validated.data.request.inputImagePaths?.length ?? 0) !== input.references.length
+      (validated.data.request.inputImages?.length ??
+        validated.data.request.inputImagePaths?.length ??
+        0) !== input.references.length
     ) {
       return Err(
         new PublicImageError(

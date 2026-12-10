@@ -13,6 +13,7 @@ import {
   publishImage,
   readAdmittedReference,
 } from '../business/fileManager.js'
+import { preflightInlineReference, readInlineReference } from '../business/inlineReferences.js'
 import {
   createGenerateImageSchema,
   validateGenerateImageRequest,
@@ -66,7 +67,7 @@ const DEFAULT_CONFIG: MCPServerConfig = {
 }
 
 function referenceBytes(
-  descriptors: readonly ReferenceDescriptor[],
+  descriptors: readonly Pick<ReferenceDescriptor, 'byteLength'>[],
   limits: ModelCapabilities['limits']
 ): number {
   const totalBytes = descriptors.reduce((total, item) => total + item.byteLength, 0)
@@ -83,6 +84,21 @@ function referenceBytes(
     )
   }
   return totalBytes
+}
+
+async function describeReferences(
+  request: GenerateImageRequest,
+  allowedMimeTypes: readonly ImageMimeType[],
+  signal: AbortSignal
+): Promise<(ReferenceDescriptor | ReturnType<typeof preflightInlineReference>)[]> {
+  if (request.inputImages) {
+    return request.inputImages.map(preflightInlineReference)
+  }
+  const descriptors: ReferenceDescriptor[] = []
+  for (const [index, inputPath] of (request.inputImagePaths ?? []).entries()) {
+    descriptors.push(await preflightReference(inputPath, index + 1, allowedMimeTypes, signal))
+  }
+  return descriptors
 }
 
 export class MCPServerImpl {
@@ -159,16 +175,8 @@ export class MCPServerImpl {
       )
       const request = validated.request
       reservation.checkActive()
-      const inputPaths = request.inputImagePaths ?? []
       const allowedMimeTypes = this.binding.capabilities.edit?.referenceMimeTypes ?? []
-      // Metadata-only preflight: no reference bytes are read before admission.
-      const descriptors: ReferenceDescriptor[] = []
-      for (const [index, inputPath] of inputPaths.entries()) {
-        reservation.checkActive()
-        descriptors.push(
-          await preflightReference(inputPath, index + 1, allowedMimeTypes, reservation.signal)
-        )
-      }
+      const descriptors = await describeReferences(request, allowedMimeTypes, reservation.signal)
       const limits = this.binding.capabilities.limits
       const totalBytes = referenceBytes(descriptors, limits)
       reservation.checkActive()
@@ -183,7 +191,11 @@ export class MCPServerImpl {
       const references: LoadedImageReference[] = []
       for (const descriptor of descriptors) {
         lease.checkActive()
-        references.push(await readAdmittedReference(descriptor, lease.signal))
+        references.push(
+          'base64' in descriptor
+            ? readInlineReference(descriptor)
+            : await readAdmittedReference(descriptor, lease.signal)
+        )
       }
       lease.checkActive()
       const result = await this.binding.execute({

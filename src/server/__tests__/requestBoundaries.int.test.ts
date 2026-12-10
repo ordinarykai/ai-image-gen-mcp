@@ -160,6 +160,53 @@ describe('request and output boundaries', () => {
     expect(job?.prompt).toBe('keep "春日限定"')
   })
 
+  it('passes inline images to the adapter in order without input files', async () => {
+    const result = await impl.callTool('generate_image', {
+      prompt: 'use both references',
+      inputImages: [PNG, PNG_ALPHA].map((image) => ({
+        mimeType: 'image/png',
+        data: image.toString('base64'),
+      })),
+    })
+    expect(result.isError).toBe(false)
+    expect(execute).toHaveBeenCalledOnce()
+    const job = execute.mock.calls[0]?.[0]
+    expect(job?.operation).toBe('edit')
+    expect(job?.references.map((item) => item.data)).toEqual([PNG, PNG_ALPHA])
+    expect(job?.references[1]?.hasAlpha).toBe(true)
+    expect(await readdir(outputDir)).toHaveLength(1)
+  })
+
+  it.each([
+    ['invalid Base64', { inputImages: [{ mimeType: 'image/png', data: 'aa=a' }] }],
+    [
+      'a MIME mismatch',
+      { inputImages: [{ mimeType: 'image/jpeg', data: PNG.toString('base64') }] },
+    ],
+    [
+      'both input fields',
+      {
+        inputImagePaths: [resolve('reference.png')],
+        inputImages: [{ mimeType: 'image/png', data: PNG.toString('base64') }],
+      },
+    ],
+  ])('rejects %s before calling the adapter', async (_label, args) => {
+    const result = await impl.callTool('generate_image', { prompt: 'edit', ...args })
+    expect(errorCode(result)).toBe('INVALID_INPUT')
+    expect(execute).not.toHaveBeenCalled()
+  })
+
+  it('rejects oversized inline references using the same byte limits as files', async () => {
+    limits = { maxReferenceBytes: PNG.length - 1 }
+    buildServer()
+    const result = await impl.callTool('generate_image', {
+      prompt: 'edit',
+      inputImages: [{ mimeType: 'image/png', data: PNG.toString('base64') }],
+    })
+    expect(errorCode(result)).toBe('INPUT_LIMIT')
+    expect(execute).not.toHaveBeenCalled()
+  })
+
   it('rejects a missing second reference before an upstream call', async () => {
     const first = await writeReference('first.png', PNG)
     const result = await impl.callTool('generate_image', {

@@ -52,7 +52,7 @@ IMAGE_API_KEY=你的 AP 区域密钥
 
 ## 编辑
 
-提供 `inputImagePaths` 即为编辑。最多 10 张，仅支持 PNG 与 JPEG。单张用数据 URL 字符串，多张用有序数据 URL 数组，顺序保持不变。
+提供 `inputImagePaths` 或 `inputImages` 即为编辑。最多 10 张，仅支持 PNG 与 JPEG。发送给供应商时，单张用数据 URL 字符串，多张用有序数据 URL 数组，顺序保持不变。
 
 ## 常见错误
 

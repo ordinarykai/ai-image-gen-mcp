@@ -48,7 +48,7 @@ IMAGE_API_KEY=你的密钥
 
 ## 编辑与响应
 
-提供 `inputImagePaths` 即为编辑。最多 14 张，支持 PNG、JPEG、WebP，按调用顺序作为 `inlineData` 放在提示词之前，提示词原文不变。
+提供 `inputImagePaths` 或 `inputImages` 即为编辑。最多 14 张，支持 PNG、JPEG、WebP，按调用顺序作为 `inlineData` 放在提示词之前，提示词原文不变。
 
 服务检查阻止状态、结束原因，并选取唯一有效的内联输出图像。空图像、内容过滤或畸形响应返回分类错误，不产生文件。
 

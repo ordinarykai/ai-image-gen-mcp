@@ -136,7 +136,8 @@ IMAGE_API_KEY=你的网关密钥
 |---|---|---|
 | `prompt` | 字符串，必填 | 完整提示词，去空白后非空，最长 4,000 字符。Seedream 使用尺寸档位或省略尺寸时，会按显式 `aspectRatio` 附加固定比例说明，见 [Seedream 文档](docs/providers/seedream.md#尺寸与比例) |
 | `fileName` | 字符串 | 输出叶文件名，`.png`/`.jpg`/`.jpeg` 表达格式偏好 |
-| `inputImagePaths` | 字符串数组 | 有序参考图绝对路径。省略为文生图，提供则为编辑；数量与格式受模型能力约束 |
+| `inputImagePaths` | 字符串数组 | 有序参考图绝对路径，文件须可由 MCP 服务读取 |
+| `inputImages` | 对象数组 | 有序内联参考图，每项包含 `mimeType` 和标准 Base64 字符串 `data` |
 | `imageSize` | 字符串 | 模型支持的档位或合法像素尺寸，见各平台文档 |
 | `aspectRatio` | 字符串 | 模型支持的比例 |
 | `transparentBackground` | 布尔值 | 请求原生透明背景，需模型与输出格式支持 |
@@ -144,6 +145,26 @@ IMAGE_API_KEY=你的网关密钥
 | `useGoogleSearch` | 布尔值 | 仅支持搜索的 Gemini 能力配置 |
 
 调用中的 `model`、`provider`、`quality` 及旧的增强字段会被拒绝，并给出指向环境变量与 `prompt` 的迁移提示，且不会访问上游。
+
+提供 `inputImages` 或 `inputImagePaths` 会进入图像编辑模式，两者只能选一项。都省略时执行文生图。参考图的数量、格式和大小以当前模型能力为准。
+
+### 直接传入参考图
+
+支持向 MCP 工具传递会话附件原始数据的 Agent，可以在工具调用时填入 `inputImages`。MCP 无需安装附件插件，也无需将参考图写入磁盘。是否能直接使用粘贴的图片，取决于 Agent 客户端是否能将附件数据交给工具。
+
+下面是 `generate_image` 的参数示例。调用时将占位符替换为原始图片字节的标准 Base64 字符串，保留必要的 `=` 补齐。数组顺序对应提示词里的图一、图二。
+
+```json
+{
+  "prompt": "用图一作主体参考，图二作构图参考。",
+  "inputImages": [
+    { "mimeType": "image/png", "data": "<图一的 Base64>" },
+    { "mimeType": "image/jpeg", "data": "<图二的 Base64>" }
+  ]
+}
+```
+
+`data` 仅填写 Base64 内容。客户端持有 `data:` URL 时，应先提取 MIME 类型和 Base64 部分。客户端也可以继续通过 `inputImagePaths` 提供参考图。
 
 ## 故障排查
 

@@ -48,7 +48,7 @@ IMAGE_MODEL_PROFILE=gpt-image-2.6-flare
 
 ## 编辑
 
-提供 `inputImagePaths` 即为编辑。最多 16 张，支持 PNG、JPEG、WebP，顺序保持不变，经 SDK 流式 multipart 提交给 `/images/edits`，提示词原样发送。单图与多图使用同一路径。
+提供 `inputImagePaths` 或 `inputImages` 即为编辑。最多 16 张，支持 PNG、JPEG、WebP，顺序保持不变，经 SDK 流式 multipart 提交给 `/images/edits`，提示词原样发送。单图与多图使用同一路径。
 
 ## 常见错误
 

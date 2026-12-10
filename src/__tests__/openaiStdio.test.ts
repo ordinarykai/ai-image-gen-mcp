@@ -38,14 +38,24 @@ async function checkStdioEdits(
       return path
     })
   )
-  for (const count of [1, 2]) {
+  const inline = references.map((bytes) => ({
+    mimeType: 'image/png',
+    data: bytes.toString('base64'),
+  }))
+  const inputs = [
+    { inputImagePaths: paths.slice(0, 1) },
+    { inputImagePaths: paths },
+    { inputImages: inline },
+  ]
+  for (const [requestIndex, input] of inputs.entries()) {
+    const count = input.inputImagePaths?.length ?? inline.length
     const edited = await client.callTool({
       name: 'generate_image',
-      arguments: { prompt, inputImagePaths: paths.slice(0, count) },
+      arguments: { prompt, ...input },
     })
     expect(edited.isError).toBe(false)
-    expect(requests).toHaveLength(count + 1)
-    const sent = expectDefined(requests[count], 'edit HTTP request')
+    expect(requests).toHaveLength(requestIndex + 2)
+    const sent = expectDefined(requests[requestIndex + 1], 'edit HTTP request')
     expect(sent.path).toBe('/custom/v1/images/edits')
     expect(sent.authorization).toBe('Bearer test-key')
     const multipart = await new Response(new Uint8Array(sent.body), {
@@ -73,7 +83,7 @@ async function checkStdioEdits(
     arguments: { prompt, blendImages: true, inputImagePaths: paths },
   })
   expect(readPath(parseToolPayload(legacy), 'error', 'code')).toBe('INVALID_INPUT')
-  expect(requests).toHaveLength(3)
+  expect(requests).toHaveLength(4)
 }
 
 describe('OpenAI stdio generation', () => {

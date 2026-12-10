@@ -8,13 +8,13 @@
     "url": "https://github.com/ordinarykai/ai-image-gen-mcp",
     "source": "github"
   },
-  "version": "0.22.1",
+  "version": "0.23.0",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "ai-image-gen-mcp",
-      "version": "0.22.1",
+      "version": "0.23.0",
       "transport": {
         "type": "stdio"
       },
