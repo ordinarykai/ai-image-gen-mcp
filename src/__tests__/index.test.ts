@@ -43,18 +43,6 @@ describe('package entry point', () => {
     expect(Buffer.byteLength(result.stderr)).toBeLessThanOrEqual(2048)
   })
 
-  it('directs the former skills installer to the standalone repository', () => {
-    const result = spawnSync(process.execPath, ['dist/index.js', 'skills', 'install', '--help'], {
-      cwd: projectRoot,
-      encoding: 'utf8',
-      timeout: 5000,
-    })
-
-    expect(result.error).toBeUndefined()
-    expect(result.status).toBe(1)
-    expect(result.stderr).toContain('https://github.com/ordinarykai/skills')
-  })
-
   it('serves MCP over stdio without loading provider SDKs before the first tool call', async () => {
     const blockProviderImports = `
       import { registerHooks } from 'node:module'

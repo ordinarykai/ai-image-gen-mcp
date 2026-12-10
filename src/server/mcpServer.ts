@@ -59,7 +59,6 @@ const PACKAGE_VERSION = readPackageVersion()
 const DEFAULT_CONFIG: MCPServerConfig = {
   name: 'ai-image-gen-mcp-server',
   version: PACKAGE_VERSION,
-  defaultOutputDir: './image',
 }
 function validateModelCapabilities(
   capabilities: ModelCapabilities,

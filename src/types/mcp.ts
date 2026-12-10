@@ -18,7 +18,6 @@ export interface GenerateImageRequest {
 export interface MCPServerConfig {
   name: string
   version: string
-  defaultOutputDir: string
 }
 
 type McpContent = {
