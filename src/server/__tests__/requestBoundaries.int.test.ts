@@ -164,12 +164,45 @@ describe('request and output boundaries', () => {
     const first = await writeReference('first.png', PNG)
     const result = await impl.callTool('generate_image', {
       prompt: 'order',
-      inputImagePaths: [first, resolve(outputDir, 'missing.png')],
+      inputImagePaths: [first, resolve(outputDir, 'PRIVATE-MISSING-REFERENCE.png')],
     })
     expect(result.isError).toBe(true)
-    expect(errorCode(result)).toBe('INVALID_INPUT')
+    expect(readPath(parseToolPayload(result), 'error')).toMatchObject({
+      code: 'INVALID_INPUT',
+      message: 'Reference 2: the file could not be found.',
+      suggestion: 'Check the absolute path and provide an existing image file.',
+      details: { inputIndex: 2 },
+    })
+    expect(bound(result)).toBeLessThanOrEqual(2048)
+    expect(JSON.stringify(result)).not.toMatch(/PRIVATE-MISSING-REFERENCE|ENOENT/u)
     expect(execute).not.toHaveBeenCalled()
     expect(await readdir(outputDir)).toEqual(['first.png'])
+  })
+
+  it('reports a reference that cannot be opened during preflight', async () => {
+    const first = await writeReference('first.png', PNG)
+    const second = await writeReference('PRIVATE-REFERENCE.png', PNG)
+    const realSecond = await fs.realpath(second)
+    const open = fs.open
+    vi.spyOn(fs, 'open').mockImplementation(async (filePath, flags, mode) => {
+      if (filePath === realSecond) {
+        throw Object.assign(new Error(`PRIVATE-OS-DETAIL ${realSecond}`), { code: 'EACCES' })
+      }
+      return open(filePath, flags, mode)
+    })
+    const result = await impl.callTool('generate_image', {
+      prompt: 'order',
+      inputImagePaths: [first, second],
+    })
+    expect(readPath(parseToolPayload(result), 'error')).toMatchObject({
+      code: 'INVALID_INPUT',
+      message: 'Reference 2: the file could not be opened for reading.',
+      suggestion: 'Make sure the MCP server can read the file, or choose another reference image.',
+      details: { inputIndex: 2 },
+    })
+    expect(bound(result)).toBeLessThanOrEqual(2048)
+    expect(JSON.stringify(result)).not.toMatch(/PRIVATE-REFERENCE|PRIVATE-OS-DETAIL|EACCES/u)
+    expect(execute).not.toHaveBeenCalled()
   })
 
   it.each([

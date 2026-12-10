@@ -58,7 +58,6 @@ describe('FileManager', () => {
     it.each([
       ['a null byte', '/tmp/image.png\0.exe', 'Null byte detected in file path'],
       ['a traversal segment', '/tmp/../etc/passwd', 'Path traversal attempt detected'],
-      ['an unresolvable path', '/tmp/nonexistent-file-12345.png', 'File path cannot be resolved'],
     ])('rejects a path with %s', async (_condition, inputPath, message) => {
       await expect(
         fileManager.preflightReference(inputPath, 1, allowedImages)

@@ -241,12 +241,28 @@ function referenceChanged(inputIndex: number, cause?: unknown): ReferenceInputEr
   )
 }
 
-async function openReference(filePath: string, inputIndex: number): Promise<fs.FileHandle> {
-  try {
-    return await fs.open(filePath, INPUT_IMAGE_OPEN_FLAGS)
-  } catch (cause) {
-    throw referenceChanged(inputIndex, cause)
+function referenceAccessError(
+  inputIndex: number,
+  cause: unknown,
+  action: 'resolve' | 'open'
+): ReferenceInputError {
+  const code = cause instanceof Error && 'code' in cause ? cause.code : undefined
+  if (code === 'ENOENT' || code === 'ENOTDIR') {
+    return new ReferenceInputError(
+      inputIndex,
+      'the file could not be found.',
+      'Check the absolute path and provide an existing image file.',
+      { cause }
+    )
   }
+  return new ReferenceInputError(
+    inputIndex,
+    action === 'resolve'
+      ? 'the path could not be resolved.'
+      : 'the file could not be opened for reading.',
+    'Make sure the MCP server can read the file, or choose another reference image.',
+    { cause }
+  )
 }
 
 /**
@@ -264,9 +280,9 @@ export async function preflightReference(
   let realPath: string
   try {
     realPath = await fs.realpath(path.resolve(inputPath))
-  } catch (error) {
+  } catch (cause) {
     signal?.throwIfAborted()
-    throw new SecurityError('File path cannot be resolved', { cause: error })
+    throw referenceAccessError(inputIndex, cause, 'resolve')
   }
   signal?.throwIfAborted()
   const extension = path.extname(realPath).toLowerCase()
@@ -282,7 +298,10 @@ export async function preflightReference(
       `Use a reference image with one of these extensions: ${extensions.join(', ')}.`
     )
   }
-  const handle = await openReference(realPath, inputIndex)
+  const handle = await fs.open(realPath, INPUT_IMAGE_OPEN_FLAGS).catch((cause: unknown) => {
+    signal?.throwIfAborted()
+    throw referenceAccessError(inputIndex, cause, 'open')
+  })
   try {
     signal?.throwIfAborted()
     const stats = await handle.stat({ bigint: true })
@@ -323,7 +342,12 @@ export async function readAdmittedReference(
   signal?: AbortSignal
 ): Promise<import('../types/image.js').LoadedImageReference> {
   signal?.throwIfAborted()
-  const handle = await openReference(descriptor.absolutePath, descriptor.inputIndex)
+  const handle = await fs
+    .open(descriptor.absolutePath, INPUT_IMAGE_OPEN_FLAGS)
+    .catch((cause: unknown) => {
+      signal?.throwIfAborted()
+      throw referenceChanged(descriptor.inputIndex, cause)
+    })
   try {
     signal?.throwIfAborted()
     const stats = await handle.stat({ bigint: true })
