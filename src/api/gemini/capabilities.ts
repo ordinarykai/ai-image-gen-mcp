@@ -184,7 +184,7 @@ export const geminiImageProvider: ImageProvider = {
     const params = {
       model: config.model,
       ...(thinking !== undefined && { thinkingLevel: thinking }),
-      imageSize: request.imageSize ?? '1K',
+      ...(request.imageSize !== undefined && { imageSize: request.imageSize }),
       ...(request.aspectRatio && { aspectRatio: request.aspectRatio }),
       ...(request.outputFormat && { outputFormat: request.outputFormat }),
       ...(request.transparentBackground && { transparentBackground: true }),

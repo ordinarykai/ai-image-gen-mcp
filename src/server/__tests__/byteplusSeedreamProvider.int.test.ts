@@ -254,7 +254,7 @@ describe.each(PLATFORMS)('$id MCP loopback matrix', (platform) => {
       const server = instance()
       const basePrompt = '🖼 春 "字"'
       const placeholder = { data: '', mimeType: 'image/png' }
-      const params = { imageSize: '1K', thinkingLevel: 'MEDIUM' }
+      const params = { thinkingLevel: 'MEDIUM' }
       const envelope = JSON.stringify(
         buildGeminiBody(basePrompt, params, [placeholder, placeholder])
       )

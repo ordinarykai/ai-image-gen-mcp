@@ -30,7 +30,7 @@ IMAGE_API_KEY=你的密钥
 
 ## 最小调用
 
-使用上面的 `gemini-nano-banana-3` 配置启动实例后，向 `generate_image` 传入以下参数。此调用使用 `1K` 和默认的 `MEDIUM` 思考级别，省略搜索和显式格式字段，并按实际的 PNG 或 JPEG 类型保存。
+使用上面的 `gemini-nano-banana-3` 配置启动实例后，向 `generate_image` 传入以下参数。此调用采用上游默认尺寸和默认的 `MEDIUM` 思考级别，省略搜索和显式格式字段，并按实际的 PNG 或 JPEG 类型保存。
 
 ```json
 {"prompt":"清晨自然光下的绿色陶瓷咖啡杯"}
@@ -38,7 +38,7 @@ IMAGE_API_KEY=你的密钥
 
 ## 尺寸、比例、格式与搜索
 
-`imageSize` 取能力表中的档位，`aspectRatio` 取能力表比例，通过 `generationConfig.imageConfig` 发送。省略尺寸时发送 `1K`，省略比例时由上游决定。`transparentBackground: true` 发送 `imageConfig.background: "TRANSPARENT"` 并要求带透明信息的 PNG 输出。
+`imageSize` 取能力表中的档位，`aspectRatio` 取能力表比例。只在指定这些参数时把对应字段放入 `generationConfig.imageConfig`。省略尺寸时采用上游默认的 `1K`，省略比例时由上游决定。`transparentBackground: true` 发送 `imageConfig.background: "TRANSPARENT"` 并要求带透明信息的 PNG 输出。
 
 显式 `outputFormat` 发送 `generationConfig.responseFormat.image`，`mimeType` 为 `IMAGE_PNG` 或 `IMAGE_JPEG`，`delivery` 为 `INLINE`。省略格式时接受上游返回的支持类型。
 

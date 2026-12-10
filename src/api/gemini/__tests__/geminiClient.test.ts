@@ -80,6 +80,7 @@ describe('Gemini REST image contract', () => {
     format?: 'png' | 'jpeg'
     search?: boolean
     transparent?: boolean
+    imageSize?: string
     aspectRatio?: string
     maxRequestBodyBytes?: number
   }
@@ -125,6 +126,7 @@ describe('Gemini REST image contract', () => {
       ...(options.format && { outputFormat: options.format }),
       ...(options.search && { useGoogleSearch: true }),
       ...(options.transparent && { transparentBackground: true }),
+      ...(options.imageSize && { imageSize: options.imageSize }),
       ...(options.aspectRatio && { aspectRatio: options.aspectRatio }),
     }
     const nativeParams = unwrapOrThrow(
@@ -165,8 +167,7 @@ describe('Gemini REST image contract', () => {
     const config = expectRecord(readPath(body, 'generationConfig'), 'generationConfig')
     expect(config['responseModalities']).toEqual(['IMAGE'])
     expect(readPath(config, 'thinkingConfig', 'thinkingLevel')).toBe('HIGH')
-    expect(readPath(config, 'imageConfig', 'background')).toBe('TRANSPARENT')
-    expect(readPath(config, 'imageConfig', 'imageSize')).toBe('1K')
+    expect(config['imageConfig']).toEqual({ background: 'TRANSPARENT' })
     expect(readPath(config, 'responseFormat', 'image')).toEqual({
       mimeType: 'IMAGE_PNG',
       delivery: 'INLINE',
@@ -174,6 +175,23 @@ describe('Gemini REST image contract', () => {
     expect(readPath(body, 'tools')).toEqual([
       { googleSearch: { searchTypes: { webSearch: {}, imageSearch: {} } } },
     ])
+  })
+
+  it.each([
+    [{}, undefined],
+    [{ imageSize: '1K' }, { imageSize: '1K' }],
+    [{ aspectRatio: '16:9' }, { aspectRatio: '16:9' }],
+  ])('sends only explicit image config fields for %j', async (options, expected) => {
+    await run('generate', options)
+    const config = expectRecord(readPath(calls[0]?.body, 'generationConfig'), 'generationConfig')
+    expect(config['imageConfig']).toEqual(expected)
+  })
+
+  it('rejects an explicit size outside the bound model capability', async () => {
+    await expect(
+      run('generate', { model: 'gemini-2.5-flash-image', imageSize: '2K' })
+    ).rejects.toMatchObject({ code: 'UNSUPPORTED_OPTION' })
+    expect(calls).toEqual([])
   })
 
   it('keeps references in order before the prompt and preserves the original text', async () => {
@@ -303,7 +321,7 @@ describe('Gemini REST image contract', () => {
     const body = expectRecord(calls[0]?.body, 'request body')
     const config = expectRecord(readPath(body, 'generationConfig'), 'generationConfig')
     expect(config['thinkingConfig']).toBeUndefined()
-    expect(readPath(config, 'imageConfig', 'imageSize')).toBe('1K')
+    expect(config['imageConfig']).toBeUndefined()
     expect(body['tools']).toBeUndefined()
   })
 
