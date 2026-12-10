@@ -1,10 +1,9 @@
 import type { NormalizedImage } from '../types/image.js'
+import { MAX_OUTPUT_IMAGE_BYTES, MAX_RESPONSE_BYTES } from '../types/image.js'
 import type { ImageOutputFormat } from '../types/mcp.js'
 import { detectCompleteImageMimeType, getMimeTypeForOutputFormat } from '../utils/mimeUtils.js'
 import { classifyImageStatus, UpstreamImageError } from './errorClassification.js'
 
-const MAX_RESPONSE_BODY_BYTES = 48 * 1024 * 1024
-const MAX_OUTPUT_IMAGE_BYTES = 32 * 1024 * 1024
 const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
 
 function byteLimit(maximum: number, configured = maximum): number {
@@ -197,7 +196,7 @@ export function createImageFetch(
   } = {}
 ): typeof fetch {
   const transport = options.fetch ?? fetch
-  const limit = byteLimit(MAX_RESPONSE_BODY_BYTES, options.maxResponseBodyBytes)
+  const limit = byteLimit(MAX_RESPONSE_BYTES, options.maxResponseBodyBytes)
   return async (input, init): Promise<Response> => {
     const url = input instanceof Request ? input.url : String(input)
     if (url === 'data:,') {

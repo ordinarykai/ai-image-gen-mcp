@@ -1,6 +1,7 @@
 import * as path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { GeneratedImageResult } from '../api/imageClient.js'
+import { IMAGE_REQUEST_TIMEOUT_MS } from '../types/image.js'
 import type { McpToolResponse, ResourceContent } from '../types/mcp.js'
 import { BaseError, type PublicErrorCode, PublicImageError } from '../utils/errors.js'
 import { sanitizeText } from '../utils/logger.js'
@@ -9,7 +10,7 @@ import { getMimeTypeFromExtension, SUPPORTED_MIME_TYPES } from '../utils/mimeUti
 const UNKNOWN_ERROR_CODE = 'UNKNOWN_ERROR'
 const DEFAULT_ERROR_SUGGESTION = 'Please try again or contact support if the problem persists'
 const PUBLIC_RESPONSE_LIMIT = 2048
-const MAX_PROCESSING_TIME_MS = 300_000
+const MAX_PROCESSING_TIME_MS = IMAGE_REQUEST_TIMEOUT_MS
 const PUBLIC_ERROR_CODES = new Set<PublicErrorCode>([
   'INVALID_INPUT',
   'UNSUPPORTED_OPTION',
