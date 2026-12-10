@@ -63,7 +63,7 @@ description: 多平台生图服务重构的实施任务
 - [X] T027 [P] [US4] 将 `src/api/seedreamImageClient.ts` 移至 `src/api/seedream/seedreamImageClient.ts`，在 `src/api/seedream/capabilities.ts` 定义 5.0 Pro 能力和原生优化设置。发送 ModelArk 单图或有序数组、尺寸或精确像素、建议性比例、实际格式和支持的 alpha 编辑，使用共享 HTTP 边界归一化单图。落实 `data-model.md` 中 Seedream 的 `InstanceConfig.nativeOptions`、`ModelCapabilities.编辑操作`、`ModelCapabilities.参考图计数及 MIME`、`ModelCapabilities.尺寸及比例`、`ModelCapabilities.格式`、`ModelCapabilities.背景`、`ModelCapabilities.原生配置默认值` 和 `ResolvedImageJob.prompt`。T023、T024 先落地。
 - [X] T028 [US4] 在 `src/server/imageProviderRegistry.ts` 注册 Gemini 与 Seedream，在 `src/server/mcpServer.ts` 用绑定能力驱动三平台的工具声明、请求校验、预检和执行，在 `src/business/inputValidator.ts` 为 `purpose`、`category`、`blendImages`、`maintainCharacterConsistency`、`useWorldKnowledge` 保留短迁移诊断。实现 `data-model.md` 中的 `GenerateImageRequest.prompt`、`ResolvedImageJob.配置绑定`、`ResolvedImageJob.操作`、`ResolvedImageJob.原生参数` 和 `ResolvedImageJob.有序引用`。完成 T025–T027 后用三平台回环矩阵与现有 HTTP 取消用例验收。
 - [ ] T029 [P] [US4] 在 `README.md` 写明直接调用与可选的 image-prompt-guide 安装和使用流程，包含保留引号内画面文案的生成示例、有主图与风格参考图分工的局部编辑示例及无 Skill 的最小调用。按[验证指南](quickstart.md)与 T024 的模拟流程核对。
-- [ ] T030 [US4] 在 T028 后删除 `src/business/structuredPromptGenerator.ts`、`src/api/textClient.ts`、`src/api/geminiTextClient.ts`、`src/api/openaiTextClient.ts`、`src/api/openaiCompatibleText.ts`、`src/api/seedreamTextClient.ts` 和对应专属测试 `src/business/__tests__/structuredPromptGenerator.test.ts`、`src/api/__tests__/geminiTextClient.test.ts`、`src/api/__tests__/openaiTextClient.test.ts`、`src/api/__tests__/seedreamTextClient.test.ts`。从 `src/types/mcp.ts`、`src/api/imageClient.ts` 和 `src/utils/config.ts` 清除旧增强类型、回退元数据及通用质量状态。删除 `src/server/__tests__/mcpServer.test.ts` 中旧增强的专属断言，保留替代行为及迁移诊断的回归。
+- [X] T030 [US4] 在 T028 后删除 `src/business/structuredPromptGenerator.ts`、`src/api/textClient.ts`、`src/api/geminiTextClient.ts`、`src/api/openaiTextClient.ts`、`src/api/openaiCompatibleText.ts`、`src/api/seedreamTextClient.ts` 和对应专属测试 `src/business/__tests__/structuredPromptGenerator.test.ts`、`src/api/__tests__/geminiTextClient.test.ts`、`src/api/__tests__/openaiTextClient.test.ts`、`src/api/__tests__/seedreamTextClient.test.ts`。从 `src/types/mcp.ts`、`src/api/imageClient.ts` 和 `src/utils/config.ts` 清除旧增强类型、回退元数据及通用质量状态。删除 `src/server/__tests__/mcpServer.test.ts` 中旧增强的专属断言，保留替代行为及迁移诊断的回归。
 
 ## Phase 6 — US3 维护现有平台并接入新平台（P2）
 
@@ -80,9 +80,9 @@ description: 多平台生图服务重构的实施任务
 
 ## Phase 7 — 清理与整体验收
 
-- [ ] T037 [P] 从 `src/index.ts`、`src/__tests__/index.test.ts` 和 `src/types/mcp.ts` 清除旧 `skills` CLI 分支、已废弃的库导出、未生效的 `defaultOutputDir` 与相应旧断言。保留 CLI 入口、惰性加载和真实 stdio 回归。
+- [X] T037 [P] 从 `src/index.ts`、`src/__tests__/index.test.ts` 和 `src/types/mcp.ts` 清除旧 `skills` CLI 分支、已废弃的库导出、未生效的 `defaultOutputDir` 与相应旧断言。保留 CLI 入口、惰性加载和真实 stdio 回归。
 - [ ] T038 [P] 更新 `server.json` 的模型、凭证、能力配置和原生环境变量说明，移除旧增强和通用质量选项及宣传，核对发布清单与 `README.md`、配置合同和实际 MCP 能力一致。
-- [ ] T039 在 `package.json`、`pnpm-lock.yaml` 和 `knip.json` 核对旧入口与依赖引用，移除仅用于废弃实现的依赖、关键字和配置例外。Gemini REST 迁移后核对旧 SDK 引用。按 `package.json` 执行 `pnpm run check:all`，并按[验证指南](quickstart.md)复核三平台、扩展平台、文件边界、旧入口迁移和发布文档。依赖 T030、T035–T038。
+- [X] T039 在 `package.json`、`pnpm-lock.yaml` 和 `knip.json` 核对旧入口与依赖引用，移除仅用于废弃实现的依赖、关键字和配置例外。Gemini REST 迁移后核对旧 SDK 引用。按 `package.json` 执行 `pnpm run check:all`，并按[验证指南](quickstart.md)复核三平台、扩展平台、文件边界、旧入口迁移和发布文档。依赖 T030、T035–T038。
 - [ ] T040 [P] 用 `src/tests/measureImageMcp.mjs` 按 `specs/001-multi-platform-refactor/quickstart.md` 重建 `acdacd4` 基线并比较当前构建。在同一 Node 22.23.4 及同样机器、回环端点、合法夹具下验证全部请求成功、单次峰值 RSS 不升高、四次并发峰值 RSS 至多为基线的 80%、冷启动中位数至多为基线的 110%。保留原始样本与测量结论。依赖 T022、T025 和 T039。
 - [ ] T041 [P] 按 `specs/001-multi-platform-refactor/quickstart.md` 在可用凭证、真实端点及目标 MCP 宿主下演练 `README.md` 的直接调用、Skill 文案、按序参考图编辑和文件打开。核对 OpenAI multipart、Gemini 搜索及 PNG/JPEG、Seedream alpha 编辑，并记录所测端点和宿主。按验证指南将因缺少凭证或宿主而无法执行的真实验收标为待验证。依赖 T036 和 T039。可在另一台机器上与 T040 同时进行。
 
