@@ -2,6 +2,15 @@ import type { ImageProvider } from './mcp.js'
 
 export type ImageMimeType = 'image/png' | 'image/jpeg' | 'image/webp'
 
+/** @public Shared resource limits for input, transport, decoded output, and request lifetime. */
+export const MAX_IMAGE_SIZE = 10 * 1024 * 1024
+/** @public */
+export const MAX_RESPONSE_BYTES = 48 * 1024 * 1024
+/** @public */
+export const MAX_OUTPUT_IMAGE_BYTES = 32 * 1024 * 1024
+/** @public */
+export const IMAGE_REQUEST_TIMEOUT_MS = 300_000
+
 export interface NormalizedImage {
   readonly data: Buffer
   readonly mimeType: ImageMimeType
@@ -42,7 +51,6 @@ export interface ReferenceImage {
   mimeType: string
 }
 
-export const MAX_IMAGE_SIZE = 10 * 1024 * 1024
 export const MAX_INPUT_IMAGES = {
   gemini: 14,
   openai: 16,

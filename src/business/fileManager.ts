@@ -1,10 +1,10 @@
 import { randomBytes, randomUUID } from 'node:crypto'
-import { constants as fsConstants } from 'node:fs'
+import { constants as fsConstants, lstatSync } from 'node:fs'
 import * as fs from 'node:fs/promises'
 import * as path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { ImageMimeType, OutputPlan, OutputTarget } from '../types/image.js'
-import { MAX_IMAGE_SIZE } from '../types/image.js'
+import { MAX_IMAGE_SIZE, MAX_OUTPUT_IMAGE_BYTES } from '../types/image.js'
 import type { ImageOutputFormat } from '../types/mcp.js'
 import type { Result } from '../types/result.js'
 import { Err, Ok } from '../types/result.js'
@@ -18,7 +18,7 @@ import {
   SUPPORTED_EXTENSIONS,
 } from '../utils/mimeUtils.js'
 import { SecurityManager } from '../utils/security.js'
-import { assertPublishedImageFits } from './responseBuilder.js'
+import { assertPublishedImageFits, buildPublishedImageResponse } from './responseBuilder.js'
 
 const FILE_NAME_PREFIX = 'image' as const
 const RANDOM_BYTES_LENGTH = 4 as const
@@ -38,6 +38,34 @@ const OUTPUT_FORMATS = [
 function outputFormatForExtension(extension: string): ImageOutputFormat | 'webp' | undefined {
   const match = OUTPUT_FORMATS.find(([, , targetExtension]) => targetExtension === extension)
   return extension === '.jpeg' ? 'jpeg' : match?.[1]
+}
+
+function assertOutputTargetWritable(filePath: string): void {
+  const existing = lstatSync(filePath, { throwIfNoEntry: false })
+  if (existing && (!existing.isFile() || existing.isSymbolicLink())) {
+    throw new FileOperationError(
+      'Failed to prepare image target: Output path must be a regular file'
+    )
+  }
+}
+
+function validatePublishedImage(
+  imageData: Buffer,
+  target: OutputTarget,
+  maxImageBytes: number
+): ImageMimeType {
+  const mimeType = detectCompleteImageMimeType(imageData)
+  if (
+    mimeType === undefined ||
+    mimeType !== target.mimeType ||
+    imageData.length > Math.min(MAX_OUTPUT_IMAGE_BYTES, maxImageBytes)
+  ) {
+    throw new InputValidationError(
+      'The final image failed output validation',
+      'Retry the request and check the image provider response format and size.'
+    )
+  }
+  return mimeType
 }
 
 const INPUT_IMAGE_OPEN_FLAGS =
@@ -100,6 +128,7 @@ export function createOutputPlan(options: CreateOutputPlanOptions): OutputPlan {
       fileName,
       mimeType,
     }
+    assertOutputTargetWritable(filePath)
     assertPublishedImageFits({
       fileUri: target.fileUri,
       fileName,
@@ -127,23 +156,14 @@ export async function publishImage(
   if (!target || path.dirname(resolvedPath) !== plan.directory) {
     throw new SecurityError('Image output path does not match the preflight output plan')
   }
-  const mimeType = detectCompleteImageMimeType(imageData)
-  if (
-    !mimeType ||
-    mimeType !== target.mimeType ||
-    imageData.length > Math.min(MAX_IMAGE_SIZE, options.maxImageBytes)
-  ) {
-    throw new InputValidationError(
-      'The final image failed output validation',
-      'Retry the request and check the image provider response format and size.'
-    )
-  }
-  assertPublishedImageFits({
+  const mimeType = validatePublishedImage(imageData, target, options.maxImageBytes)
+  buildPublishedImageResponse({
     fileUri: target.fileUri,
     fileName: target.fileName,
     mimeType,
     provider: options.provider,
     model: options.model,
+    processingTime: options.processingTime,
   })
   await fs.mkdir(plan.directory, { recursive: true })
   const temporaryPath = path.join(plan.directory, `.image-${randomUUID()}.tmp`)

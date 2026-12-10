@@ -149,4 +149,22 @@ describe('planned image publication', () => {
       await rm(root, { recursive: true, force: true })
     }
   })
+
+  it('rejects an existing directory before starting image work', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'image-output-directory-'))
+    try {
+      const filePath = join(root, 'cover.png')
+      await mkdir(filePath)
+      expect(() =>
+        createOutputPlan({
+          outputDir: root,
+          fileName: 'cover.png',
+          provider: 'openai',
+          model: 'flare',
+        })
+      ).toThrow(/regular file/)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
 })
