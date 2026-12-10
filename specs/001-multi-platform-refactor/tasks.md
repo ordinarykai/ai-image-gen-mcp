@@ -42,12 +42,12 @@ description: 多平台生图服务重构的实施任务
 
 **独立验收** 用模拟上游和有效参考图执行成功、超限、并发、取消、超时与写入失败，检查上游调用次数、并发状态、最终文件和临时文件。测试长路径、大图及超长上游错误，成功和失败的完整 MCP 返回均不超过 2 KiB。资源改进以独立进程复测。
 
-- [ ] T016 [P] [US2] 更新 `src/business/__tests__/fileManager.test.ts` 和 `src/api/__tests__/inputImages.test.ts`，覆盖第二张图缺失、单图和请求总量边界、混合 MIME、等待期间替换或改变文件大小、增长及短读、透明输入检查、UTF-8 JSON 与 Base64 估算。
-- [ ] T017 [P] [US2] 新增 `src/business/__tests__/requestBudget.test.ts`，验证按活动数和字节准入、两个小任务可同时活动、FIFO、等待队列满、等待取消、总超时和资源清理后归还容量。覆盖预算边界和暂存失败之后仍可执行下一条请求。
+- [X] T016 [P] [US2] 更新 `src/business/__tests__/fileManager.test.ts` 和 `src/api/__tests__/inputImages.test.ts`，覆盖第二张图缺失、单图和请求总量边界、混合 MIME、等待期间替换或改变文件大小、增长及短读、透明输入检查、UTF-8 JSON 与 Base64 估算。
+- [X] T017 [P] [US2] 新增 `src/business/__tests__/requestBudget.test.ts`，验证按活动数和字节准入、两个小任务可同时活动、FIFO、等待队列满、等待取消、总超时和资源清理后归还容量。覆盖预算边界和暂存失败之后仍可执行下一条请求。
 - [ ] T018 [P] [US2] 在 `src/server/__tests__/requestBoundaries.int.test.ts` 使用经 T009 注入的可编辑模拟适配器，配合 `src/business/__tests__/responseBuilder.test.ts` 覆盖上游缺图、截断容器、畸形 Base64、MIME 冲突、错误或缺失 `Content-Length`、分块超限、解压后超限及超长诊断。校验完整 MCP 返回字节数及敏感内容缺失。保留 Unicode 路径、正常覆盖和符号链接场景，加入长 URI、写入失败、MCP 取消、临时文件清理及旧文件保留断言。
-- [ ] T019 [US2] 在 `src/business/fileManager.ts` 和 `src/types/image.ts` 实现有序参考图元数据预检与获准后的固定预算读取。使用打开句柄记录身份及大小，准入后重新打开并核对身份、大小、实际 MIME、必要的 alpha 信息和 EOF，关闭所有句柄。实现 `data-model.md` 中的 `ReferenceDescriptor.输入序号`、`ReferenceDescriptor.绝对路径`、`ReferenceDescriptor.允许的 MIME`、`ReferenceDescriptor.文件身份`、`ReferenceDescriptor.byteLength` 和 `ResolvedImageJob.有序引用`。T016 先落地。
-- [ ] T020 [US2] 在 `src/api/inputImages.ts` 复用并调整 `measureInlineImageRequest`，允许基于描述符在读图和编码之前按真实 UTF-8 信封估算内联请求大小。把平台参考图限制交给绑定的能力和平台适配器，移除公共模块的平台分支。落实 `data-model.md` 中的 `ReferenceDescriptor.byteLength`、`ModelCapabilities.参考图计数及 MIME` 和 `ModelCapabilities.输入和响应上限`。依赖 T019。
-- [ ] T021 [US2] 在 `src/server/mcpServer.ts` 完成从在途名额、文件和 URI 预检、元数据等待、双预算准入、有序读取、执行到清理的生命周期。将选项和已知预算冲突挡在大块分配及上游调用之前。输出超限、写入失败、排队取消、上游取消和 MCP 通知按合同结束。为基准提供队列等待观测点。落实 `data-model.md` 中的 `ResolvedImageJob.有序引用`、`ResolvedImageJob.输出计划`、`ResolvedImageJob.AbortSignal`、`ImageBudget.活动原始参考字节` 和 `ImageBudget.请求截止时间`。完成 T016–T020 后，先以可编辑的模拟适配器验证公共生命周期，再用 T025 的 OpenAI 编辑路径复跑现有 HTTP 取消回归。
+- [X] T019 [US2] 在 `src/business/fileManager.ts` 和 `src/types/image.ts` 实现有序参考图元数据预检与获准后的固定预算读取。使用打开句柄记录身份及大小，准入后重新打开并核对身份、大小、实际 MIME、必要的 alpha 信息和 EOF，关闭所有句柄。实现 `data-model.md` 中的 `ReferenceDescriptor.输入序号`、`ReferenceDescriptor.绝对路径`、`ReferenceDescriptor.允许的 MIME`、`ReferenceDescriptor.文件身份`、`ReferenceDescriptor.byteLength` 和 `ResolvedImageJob.有序引用`。T016 先落地。
+- [X] T020 [US2] 在 `src/api/inputImages.ts` 复用并调整 `measureInlineImageRequest`，允许基于描述符在读图和编码之前按真实 UTF-8 信封估算内联请求大小。把平台参考图限制交给绑定的能力和平台适配器，移除公共模块的平台分支。落实 `data-model.md` 中的 `ReferenceDescriptor.byteLength`、`ModelCapabilities.参考图计数及 MIME` 和 `ModelCapabilities.输入和响应上限`。依赖 T019。
+- [X] T021 [US2] 在 `src/server/mcpServer.ts` 完成从在途名额、文件和 URI 预检、元数据等待、双预算准入、有序读取、执行到清理的生命周期。将选项和已知预算冲突挡在大块分配及上游调用之前。输出超限、写入失败、排队取消、上游取消和 MCP 通知按合同结束。为基准提供队列等待观测点。落实 `data-model.md` 中的 `ResolvedImageJob.有序引用`、`ResolvedImageJob.输出计划`、`ResolvedImageJob.AbortSignal`、`ImageBudget.活动原始参考字节` 和 `ImageBudget.请求截止时间`。完成 T016–T020 后，先以可编辑的模拟适配器验证公共生命周期，再用 T025 的 OpenAI 编辑路径复跑现有 HTTP 取消回归。
 - [ ] T022 [P] [US2] 在 `src/tests/measureImageMcp.mjs` 按[验证指南](quickstart.md)实现双构建入口的独立 MCP 子进程基准，生成合法固定 PNG，回环上游完整消费 multipart。记录单次及四次并发编辑、冷启动、子进程 RSS、成功数、排队、总耗时、p50/p95、版本和夹具哈希，保留原始样本，以审计版队列指标不可用的约定输出结果。正式复测见 T040。
 
 ## Phase 5 — US4 用准备好的提示词生成或编辑（P1）
