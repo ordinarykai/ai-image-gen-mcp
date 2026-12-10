@@ -22,22 +22,29 @@ const OPENAI_DIMENSIONS = {
   mediumEdge: 2048,
 } as const
 const imageOptions = {
-  imageSizes: ['1K', '2K', '4K'],
   aspectRatios: ['1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9'],
   outputFormats: ['png', 'jpeg'],
   responseMimeTypes: ['image/png', 'image/jpeg'],
   transparentBackground: true,
   googleSearch: false,
 } as const
-const capabilities: ModelCapabilities = {
-  generate: imageOptions,
-  edit: {
-    ...imageOptions,
-    maxReferences: 16,
-    referenceMimeTypes: ['image/png', 'image/jpeg', 'image/webp'],
-  },
-  nativeOptions: { quality: { values: OPENAI_NATIVE_QUALITY, defaultValue: 'auto' } },
+
+function openAICapabilities(imageSizes: readonly string[]): ModelCapabilities {
+  const options = { ...imageOptions, imageSizes }
+  return {
+    generate: options,
+    edit: {
+      ...options,
+      maxReferences: 16,
+      referenceMimeTypes: ['image/png', 'image/jpeg', 'image/webp'],
+    },
+    nativeOptions: { quality: { values: OPENAI_NATIVE_QUALITY, defaultValue: 'auto' } },
+  }
 }
+
+// GPT-Image-2.6 supports 4K; on GPT-Image-2.5 resolutions above 2560x1440 are experimental.
+const capabilities = openAICapabilities(['1K', '2K', '4K'])
+const capabilities25 = openAICapabilities(['1K', '2K'])
 
 function resolveSize(request: GenerateImageRequest): string {
   const [width = 1, height = 1] = (request.aspectRatio ?? '1:1').split(':').map(Number)
@@ -76,6 +83,8 @@ export const openAIImageProvider: ImageProvider = {
   models: new Map([
     ['gpt-image-2.6-flare', capabilities],
     ['gpt-image-2.6-sunburst', capabilities],
+    ['gpt-image-2.5-flare', capabilities25],
+    ['gpt-image-2.5-sunburst', capabilities25],
   ]),
   nativeVariables: { OPENAI_IMAGE_QUALITY: 'quality' },
   validateConfig(config: InstanceConfig): Result<void, ConfigError> {

@@ -276,4 +276,40 @@ describe('OpenAI editing adapter HTTP contract', () => {
     ).rejects.toThrow()
     expect(calls).toHaveLength(0)
   })
+
+  it('binds all four current models without a profile and keeps 4K on 2.6 only', async () => {
+    const { openAIImageProvider } = await import('../capabilities.js')
+    const registry = createImageProviderRegistry([openAIImageProvider])
+    const models = [
+      'gpt-image-2.6-flare',
+      'gpt-image-2.6-sunburst',
+      'gpt-image-2.5-flare',
+      'gpt-image-2.5-sunburst',
+    ]
+    for (const model of models) {
+      const binding = registry.bind({
+        IMAGE_MODEL: model,
+        IMAGE_API_KEY: 'test-openai-key',
+        IMAGE_API_BASE_URL: endpoint,
+      })
+      expect(binding.config.capabilityProfile).toBe(model)
+      expect(binding.config.nativeOptions).toEqual({ quality: 'auto' })
+    }
+    for (const model of models.slice(0, 2)) {
+      const binding = registry.bind({
+        IMAGE_MODEL: model,
+        IMAGE_API_KEY: 'test-openai-key',
+        IMAGE_API_BASE_URL: endpoint,
+      })
+      expect(binding.capabilities.generate?.imageSizes).toEqual(['1K', '2K', '4K'])
+    }
+    for (const model of models.slice(2)) {
+      const binding = registry.bind({
+        IMAGE_MODEL: model,
+        IMAGE_API_KEY: 'test-openai-key',
+        IMAGE_API_BASE_URL: endpoint,
+      })
+      expect(binding.capabilities.generate?.imageSizes).toEqual(['1K', '2K'])
+    }
+  })
 })
