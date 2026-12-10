@@ -1,0 +1,24 @@
+{
+  "date": "2026-12-10",
+  "node": "v22.23.4",
+  "baseline": "acdacd4",
+  "candidate": "working tree (multi-platform refactor)",
+  "samples": 3,
+  "thresholds": {
+    "singlePeakRSS": "<= 1.0",
+    "concurrentPeakRSS": "<= 0.8",
+    "coldStart": "<= 1.1"
+  },
+  "measured": {
+    "singlePeakRSS": 0.4161273054649861,
+    "concurrentPeakRSS": 0.22723523496378653,
+    "coldStart": 0.6714801444043321
+  },
+  "allRequestsSucceeded": true,
+  "fixtureHash": "451e0ca010c16f83",
+  "queueWaitAvailable": {
+    "baseline": false,
+    "candidate": false
+  },
+  "verdict": "PASS"
+}

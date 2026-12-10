@@ -1,0 +1,138 @@
+{
+  "baseline": {
+    "node": "v22.23.4",
+    "fixtureHash": "451e0ca010c16f83",
+    "success": true,
+    "peakSingleMedian": 252506112,
+    "peakConcurrentMedian": 725016576,
+    "coldStartMedian": 554,
+    "p50Ms": 683,
+    "p95Ms": 1673,
+    "queueWaitAvailable": false,
+    "samples": {
+      "single": [
+        {
+          "success": 1,
+          "total": 1,
+          "durationMs": 652,
+          "coldStartMs": 554,
+          "peakRss": 252506112,
+          "waitedMs": 0
+        },
+        {
+          "success": 1,
+          "total": 1,
+          "durationMs": 683,
+          "coldStartMs": 678,
+          "peakRss": 253063168,
+          "waitedMs": 0
+        },
+        {
+          "success": 1,
+          "total": 1,
+          "durationMs": 636,
+          "coldStartMs": 491,
+          "peakRss": 246272000,
+          "waitedMs": 0
+        }
+      ],
+      "concurrent": [
+        {
+          "success": 4,
+          "total": 4,
+          "durationMs": 1673,
+          "coldStartMs": 501,
+          "peakRss": 731602944,
+          "waitedMs": 0
+        },
+        {
+          "success": 4,
+          "total": 4,
+          "durationMs": 1475,
+          "coldStartMs": 474,
+          "peakRss": 725016576,
+          "waitedMs": 0
+        },
+        {
+          "success": 4,
+          "total": 4,
+          "durationMs": 1382,
+          "coldStartMs": 478,
+          "peakRss": 620875776,
+          "waitedMs": 0
+        }
+      ]
+    }
+  },
+  "candidate": {
+    "node": "v22.23.4",
+    "fixtureHash": "451e0ca010c16f83",
+    "success": true,
+    "peakSingleMedian": 105074688,
+    "peakConcurrentMedian": 164749312,
+    "coldStartMedian": 372,
+    "p50Ms": 324,
+    "p95Ms": 479,
+    "queueWaitAvailable": false,
+    "samples": {
+      "single": [
+        {
+          "success": 1,
+          "total": 1,
+          "durationMs": 295,
+          "coldStartMs": 340,
+          "peakRss": 104841216,
+          "waitedMs": 0
+        },
+        {
+          "success": 1,
+          "total": 1,
+          "durationMs": 292,
+          "coldStartMs": 402,
+          "peakRss": 105074688,
+          "waitedMs": 0
+        },
+        {
+          "success": 1,
+          "total": 1,
+          "durationMs": 324,
+          "coldStartMs": 372,
+          "peakRss": 105443328,
+          "waitedMs": 0
+        }
+      ],
+      "concurrent": [
+        {
+          "success": 4,
+          "total": 4,
+          "durationMs": 434,
+          "coldStartMs": 334,
+          "peakRss": 165662720,
+          "waitedMs": 0
+        },
+        {
+          "success": 4,
+          "total": 4,
+          "durationMs": 479,
+          "coldStartMs": 376,
+          "peakRss": 148553728,
+          "waitedMs": 0
+        },
+        {
+          "success": 4,
+          "total": 4,
+          "durationMs": 456,
+          "coldStartMs": 372,
+          "peakRss": 164749312,
+          "waitedMs": 0
+        }
+      ]
+    }
+  },
+  "ratios": {
+    "singlePeak": 0.4161273054649861,
+    "concurrentPeak": 0.22723523496378653,
+    "coldStart": 0.6714801444043321
+  },
+  "upstreamRequests": 45
+}
