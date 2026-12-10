@@ -14,6 +14,30 @@ export function toError(value: unknown): Error {
   return value instanceof Error ? value : new Error(String(value))
 }
 
+export type PublicErrorCode =
+  | 'INVALID_INPUT'
+  | 'UNSUPPORTED_OPTION'
+  | 'INPUT_LIMIT'
+  | 'BUSY'
+  | 'TIMEOUT'
+  | 'UPSTREAM_AUTH'
+  | 'UPSTREAM_RATE_LIMIT'
+  | 'UPSTREAM_FAILURE'
+  | 'UPSTREAM_RESPONSE'
+  | 'FILE_WRITE_FAILED'
+
+/** @public A short, structured error intended for an MCP client. */
+export class PublicImageError extends Error {
+  constructor(
+    readonly code: PublicErrorCode,
+    message: string,
+    readonly suggestion: string,
+    readonly details?: Readonly<Record<string, unknown>>
+  ) {
+    super(message)
+  }
+}
+
 export abstract class BaseError extends Error {
   abstract readonly code: string
   abstract readonly suggestion: string
