@@ -46,6 +46,22 @@ export interface LoadedImageReference {
   readonly hasAlpha?: boolean
 }
 
+/**
+ * @public Metadata captured from an open handle before budget admission. Only
+ * descriptors travel through the queue; image bytes are read after admission.
+ */
+export interface ReferenceDescriptor {
+  /** One-based position of the reference in the caller's ordered array. */
+  readonly inputIndex: number
+  /** Resolved real path, used to reopen the exact file after admission. */
+  readonly absolutePath: string
+  /** MIME types the bound operation permits for this reference. */
+  readonly allowedMimeTypes: readonly ImageMimeType[]
+  /** Device and inode identity (and size) used to detect replacement. */
+  readonly identity: string
+  readonly byteLength: number
+}
+
 export interface ReferenceImage {
   data: Buffer | string
   mimeType: string

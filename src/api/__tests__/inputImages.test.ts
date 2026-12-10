@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import type { ReferenceImage } from '../../types/image.js'
-import { measureInlineImageRequest, toBase64, validateInputImages } from '../inputImages.js'
+import type { ReferenceDescriptor, ReferenceImage } from '../../types/image.js'
+import {
+  assertInlineBudget,
+  base64Length,
+  measureInlineImageRequest,
+  measureInlineRequestFromDescriptors,
+  toBase64,
+  validateInputImages,
+} from '../inputImages.js'
 
 describe('reference image preflight', () => {
   it.each([
@@ -56,4 +63,47 @@ it('counts Base64 padding, JSON escaping, and UTF-8 bytes in inline requests', (
   expect(measureInlineImageRequest(images, buildRequest)).toBe(
     Buffer.byteLength(JSON.stringify(buildRequest(images)), 'utf8')
   )
+})
+
+describe('descriptor-based inline estimation', () => {
+  const descriptor = (byteLength: number): ReferenceDescriptor => ({
+    inputIndex: 1,
+    absolutePath: '/tmp/image.png',
+    allowedMimeTypes: ['image/png'],
+    identity: `0:1:${byteLength}`,
+    byteLength,
+  })
+
+  it('computes Base64 length with exact padding', () => {
+    expect(base64Length(0)).toBe(0)
+    expect(base64Length(1)).toBe(4)
+    expect(base64Length(2)).toBe(4)
+    expect(base64Length(3)).toBe(4)
+    expect(base64Length(4)).toBe(8)
+  })
+
+  it('estimates the UTF-8 envelope plus exact Base64 bytes from descriptors', () => {
+    const sizes = [1, 4, 5]
+    const descriptors = sizes.map(descriptor)
+    const build = (
+      placeholders: { mimeType: string; data: string }[]
+    ): { prompt: string; images: string[] } => ({
+      prompt: '画像\n"emoji 🎨"',
+      images: placeholders.map((item) => `data:${item.mimeType};base64,${item.data}`),
+    })
+    const estimate = measureInlineRequestFromDescriptors(descriptors, build)
+    const actual = build(
+      sizes.map((size) => ({
+        mimeType: 'image/png',
+        data: Buffer.alloc(size).toString('base64'),
+      }))
+    )
+    expect(estimate).toBe(Buffer.byteLength(JSON.stringify(actual), 'utf8'))
+  })
+
+  it('rejects a descriptor set over the request body or raw byte budget', () => {
+    expect(assertInlineBudget([descriptor(10)], 100, 60).success).toBe(true)
+    expect(assertInlineBudget([descriptor(10)], 100, 101).success).toBe(false)
+    expect(assertInlineBudget([descriptor(200)], 100, 40).success).toBe(false)
+  })
 })

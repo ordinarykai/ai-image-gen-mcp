@@ -372,6 +372,38 @@ function isCompleteWebp(bytes: Buffer): boolean {
   return state.image
 }
 
+/**
+ * Detect an alpha channel from a PNG's IHDR colour type (4 = gray+alpha,
+ * 6 = RGBA) or a tRNS chunk. Non-PNG bytes report false.
+ */
+export function pngHasAlphaChannel(bytes: Buffer): boolean {
+  if (!matchesImageDataMimeType(bytes, 'image/png')) {
+    return false
+  }
+  const header = readPngChunk(bytes, PNG_SIGNATURE.length)
+  if (header?.name !== 'IHDR' || header.data.length !== 13) {
+    return false
+  }
+  const colorType = header.data.readUInt8(9)
+  if (colorType === 4 || colorType === 6) {
+    return true
+  }
+  // Colour types 2 and 3 may carry transparency in a tRNS chunk.
+  if (colorType === 2 || colorType === 3) {
+    for (let offset = header.next; offset + 12 <= bytes.length; ) {
+      const chunk = readPngChunk(bytes, offset)
+      if (!chunk) {
+        return false
+      }
+      if (chunk.name === 'tRNS') {
+        return true
+      }
+      offset = chunk.next
+    }
+  }
+  return false
+}
+
 /** Validate container structure without decoding pixels. */
 export function detectCompleteImageMimeType(bytes: Buffer): ImageMimeType | undefined {
   if (matchesImageDataMimeType(bytes, 'image/png') && isCompletePng(bytes)) {

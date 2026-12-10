@@ -3,7 +3,12 @@ import { constants as fsConstants, lstatSync } from 'node:fs'
 import * as fs from 'node:fs/promises'
 import * as path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import type { ImageMimeType, OutputPlan, OutputTarget } from '../types/image.js'
+import type {
+  ImageMimeType,
+  OutputPlan,
+  OutputTarget,
+  ReferenceDescriptor,
+} from '../types/image.js'
 import { MAX_IMAGE_SIZE, MAX_OUTPUT_IMAGE_BYTES } from '../types/image.js'
 import type { ImageOutputFormat } from '../types/mcp.js'
 import type { Result } from '../types/result.js'
@@ -14,6 +19,7 @@ import {
   detectCompleteImageMimeType,
   getExtensionFromMimeType,
   getMimeTypeFromExtension,
+  pngHasAlphaChannel,
   reconcileFileNameExtension,
   SUPPORTED_EXTENSIONS,
 } from '../utils/mimeUtils.js'
@@ -303,6 +309,122 @@ export async function readBoundInputImage(
   return {
     data: image.data,
     mimeType,
+    ...(mimeType === 'image/png' && { hasAlpha: pngHasAlphaChannel(image.data) }),
+  }
+}
+
+function validateReferencePath(inputPath: string): void {
+  if (inputPath.includes('\0')) {
+    throw new SecurityError('Null byte detected in file path')
+  }
+  if (inputPath.includes('..')) {
+    throw new SecurityError('Path traversal attempt detected')
+  }
+}
+
+function fileIdentity(stats: { dev: number | bigint; ino: number | bigint; size: number }): string {
+  return `${stats.dev}:${stats.ino}:${stats.size}`
+}
+
+/**
+ * Capture reference metadata from an open handle without reading image bytes.
+ * The queue holds only these descriptors; bytes are read after admission.
+ */
+export async function preflightReference(
+  inputPath: string,
+  inputIndex: number,
+  allowedMimeTypes: readonly ImageMimeType[]
+): Promise<ReferenceDescriptor> {
+  validateReferencePath(inputPath)
+  let realPath: string
+  try {
+    realPath = await fs.realpath(path.resolve(inputPath))
+  } catch (error) {
+    throw new SecurityError('File path cannot be resolved', { cause: error })
+  }
+  const extension = path.extname(realPath).toLowerCase()
+  const expected = getMimeTypeFromExtension(extension)
+  const expectedMime = allowedMimeTypes.find((mime) => mime === expected)
+  if (expectedMime === undefined) {
+    throw new InputValidationError(
+      `Reference ${inputIndex}: unsupported format ${extension}.`,
+      `Use ${allowedMimeTypes.join(', ')}.`
+    )
+  }
+  const handle = await fs.open(realPath, INPUT_IMAGE_OPEN_FLAGS)
+  try {
+    const stats = await handle.stat()
+    if (!stats.isFile()) {
+      throw new InputValidationError(
+        `Reference ${inputIndex}: input image must be a regular file.`,
+        'Provide a regular PNG, JPEG, or WebP image.'
+      )
+    }
+    if (stats.size > MAX_IMAGE_SIZE) {
+      throw createInputImageSizeError(stats.size)
+    }
+    return {
+      inputIndex,
+      absolutePath: realPath,
+      allowedMimeTypes,
+      identity: fileIdentity(stats),
+      byteLength: stats.size,
+    }
+  } finally {
+    await handle.close()
+  }
+}
+
+/**
+ * After budget admission, reopen the descriptor and verify its identity, size,
+ * actual MIME and EOF before returning the bounded image bytes.
+ */
+export async function readAdmittedReference(
+  descriptor: ReferenceDescriptor
+): Promise<import('../types/image.js').LoadedImageReference> {
+  const handle = await fs.open(descriptor.absolutePath, INPUT_IMAGE_OPEN_FLAGS)
+  try {
+    const stats = await handle.stat()
+    if (!stats.isFile() || fileIdentity(stats) !== descriptor.identity) {
+      throw new InputValidationError(
+        `Reference ${descriptor.inputIndex}: the file changed during the request.`,
+        'Keep reference files unchanged while a request is in progress.'
+      )
+    }
+    const boundedBuffer = Buffer.alloc(stats.size + 1)
+    let observedBytes = 0
+    for (;;) {
+      const readLength = Math.min(INPUT_IMAGE_READ_SIZE, boundedBuffer.length - observedBytes)
+      const { bytesRead } = await handle.read(boundedBuffer, observedBytes, readLength, null)
+      if (bytesRead === 0) {
+        break
+      }
+      observedBytes += bytesRead
+      if (observedBytes > MAX_IMAGE_SIZE) {
+        throw createInputImageSizeError(observedBytes)
+      }
+      if (observedBytes === boundedBuffer.length) {
+        throw new InputValidationError(
+          `Reference ${descriptor.inputIndex}: the file grew during the request.`,
+          'Keep reference files unchanged while a request is in progress.'
+        )
+      }
+    }
+    const data = boundedBuffer.subarray(0, observedBytes)
+    const mimeType = detectCompleteImageMimeType(data)
+    if (!mimeType || !descriptor.allowedMimeTypes.includes(mimeType)) {
+      throw new InputValidationError(
+        `Reference ${descriptor.inputIndex}: invalid or mismatched image format.`,
+        'Provide a complete image with a matching extension.'
+      )
+    }
+    return {
+      data,
+      mimeType,
+      ...(mimeType === 'image/png' && { hasAlpha: pngHasAlphaChannel(data) }),
+    }
+  } finally {
+    await handle.close()
   }
 }
 

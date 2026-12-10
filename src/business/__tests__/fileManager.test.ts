@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { promises as fs } from 'node:fs'
 import * as path from 'node:path'
 import { afterEach, describe, expect, it, type Mock, vi } from 'vitest'
+import { imageFixture, truncatedImageFixture } from '../../tests/helpers/imageFixtures.js'
 import { MAX_IMAGE_SIZE } from '../../types/image'
 import { FileOperationError, InputValidationError } from '../../utils/errors'
 import * as fileManager from '../fileManager'
@@ -212,6 +213,71 @@ describe('FileManager', () => {
       expect(fileManager.generateFileName(mimeType)).toMatch(
         new RegExp(`^image-\\d{13}-[0-9a-f]{8}\\.${extension}$`)
       )
+    })
+  })
+
+  describe('reference descriptors', () => {
+    const png = imageFixture('png')
+    const pngAlpha = imageFixture('png-alpha')
+    const allowed = ['image/png', 'image/jpeg', 'image/webp'] as const
+
+    it('preflights metadata without reading bytes, then reads the admitted reference', async () => {
+      await fs.mkdir(testOutputDir, { recursive: true })
+      const inputPath = path.join(testOutputDir, 'reference.png')
+      await fs.writeFile(inputPath, png)
+
+      const descriptor = await fileManager.preflightReference(inputPath, 1, allowed)
+      expect(descriptor.inputIndex).toBe(1)
+      expect(descriptor.byteLength).toBe(png.length)
+      expect(descriptor.absolutePath).toBe(await fs.realpath(inputPath))
+      expect(descriptor.identity).toContain(`:${png.length}`)
+
+      const loaded = await fileManager.readAdmittedReference(descriptor)
+      expect(loaded.data.equals(png)).toBe(true)
+      expect(loaded.mimeType).toBe('image/png')
+      expect(loaded.hasAlpha).toBe(false)
+    })
+
+    it('reports alpha for a PNG reference with an alpha channel', async () => {
+      await fs.mkdir(testOutputDir, { recursive: true })
+      const inputPath = path.join(testOutputDir, 'reference-alpha.png')
+      await fs.writeFile(inputPath, pngAlpha)
+      const descriptor = await fileManager.preflightReference(inputPath, 1, allowed)
+      const loaded = await fileManager.readAdmittedReference(descriptor)
+      expect(loaded.hasAlpha).toBe(true)
+    })
+
+    it('rejects a descriptor whose file was replaced before the admitted read', async () => {
+      await fs.mkdir(testOutputDir, { recursive: true })
+      const inputPath = path.join(testOutputDir, 'reference.png')
+      await fs.writeFile(inputPath, png)
+      const descriptor = await fileManager.preflightReference(inputPath, 1, allowed)
+      await fs.writeFile(inputPath, imageFixture('jpeg'))
+
+      await expect(fileManager.readAdmittedReference(descriptor)).rejects.toMatchObject({
+        name: 'InputValidationError',
+        message: expect.stringContaining('changed during the request'),
+      })
+    })
+
+    it('rejects a descriptor whose extension is not permitted by the operation', async () => {
+      await fs.mkdir(testOutputDir, { recursive: true })
+      const inputPath = path.join(testOutputDir, 'reference.webp')
+      await fs.writeFile(inputPath, imageFixture('webp'))
+      await expect(
+        fileManager.preflightReference(inputPath, 2, ['image/png', 'image/jpeg'])
+      ).rejects.toMatchObject({ name: 'InputValidationError' })
+    })
+
+    it('rejects an admitted reference whose bytes are a truncated container', async () => {
+      await fs.mkdir(testOutputDir, { recursive: true })
+      const inputPath = path.join(testOutputDir, 'truncated.png')
+      await fs.writeFile(inputPath, truncatedImageFixture('png'))
+      const descriptor = await fileManager.preflightReference(inputPath, 1, allowed)
+      await expect(fileManager.readAdmittedReference(descriptor)).rejects.toMatchObject({
+        name: 'InputValidationError',
+        message: expect.stringContaining('invalid or mismatched image format'),
+      })
     })
   })
 })
