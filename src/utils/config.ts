@@ -41,8 +41,6 @@ const DEFAULT_CONFIG = {
   imageQuality: 'balanced',
 } as const
 
-export const MODELARK_BASE_URL = 'https://ark.ap-southeast.bytepluses.com/api/v3'
-
 /** @public Common settings before the registry resolves the platform and profile. */
 export interface CommonImageConfig
   extends Omit<InstanceConfig, 'baseUrl' | 'capabilityProfile' | 'nativeOptions'> {
@@ -168,10 +166,6 @@ export function readInstanceConfig(
     }
     throw error
   }
-}
-
-export function getProviderBaseUrl(config: Config, provider: ImageProvider): string | undefined {
-  return config.imageProvider === provider ? config.imageApiBaseUrl : undefined
 }
 
 function readEnv(name: string): string | undefined {

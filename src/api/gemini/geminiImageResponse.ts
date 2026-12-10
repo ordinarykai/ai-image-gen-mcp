@@ -1,7 +1,7 @@
-import type { Result } from '../types/result.js'
-import { Err, Ok } from '../types/result.js'
-import { GeminiAPIError } from '../utils/errors.js'
-import { DEFAULT_MIME_TYPE, normalizeMimeType } from '../utils/mimeUtils.js'
+import type { Result } from '../../types/result.js'
+import { Err, Ok } from '../../types/result.js'
+import { GeminiAPIError } from '../../utils/errors.js'
+import { DEFAULT_MIME_TYPE, normalizeMimeType } from '../../utils/mimeUtils.js'
 
 /**
  * Image payload extracted from a validated Gemini response.

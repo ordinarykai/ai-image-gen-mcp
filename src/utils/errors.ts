@@ -230,62 +230,6 @@ export class ImageAPIError extends BaseError {
   }
 }
 
-export class NetworkError extends BaseError {
-  readonly code = 'NETWORK_ERROR'
-  private customSuggestion?: string
-
-  constructor(
-    message: string,
-    suggestionOrContext?: string | Record<string, unknown>,
-    causeOrContext?: Error | Record<string, unknown>
-  ) {
-    let context: Record<string, unknown> | undefined
-    let cause: Error | undefined
-
-    if (typeof suggestionOrContext === 'string') {
-      cause = causeOrContext instanceof Error ? causeOrContext : undefined
-    } else {
-      context = suggestionOrContext
-      cause = causeOrContext instanceof Error ? causeOrContext : undefined
-    }
-
-    super(message, context)
-
-    if (typeof suggestionOrContext === 'string') {
-      this.customSuggestion = suggestionOrContext
-    }
-
-    Object.defineProperty(this, 'cause', { value: cause, writable: false })
-  }
-
-  get suggestion(): string {
-    if (this.customSuggestion) {
-      return this.customSuggestion
-    }
-
-    const message = this.message.toLowerCase()
-    const stack = this.stack?.toLowerCase() || ''
-
-    if (message.includes('timeout') || message.includes('etimedout')) {
-      return 'Check network connection stability and retry with higher timeout'
-    }
-    if (message.includes('dns') || message.includes('enotfound') || stack.includes('getaddrinfo')) {
-      return 'Check internet connection and DNS settings'
-    }
-    if (message.includes('econnrefused') || message.includes('connection refused')) {
-      return 'Service may be temporarily unavailable, please retry later'
-    }
-    if (message.includes('econnreset') || message.includes('connection reset')) {
-      return 'Network connection was interrupted, please retry'
-    }
-    if (message.includes('proxy') || message.includes('tunnel')) {
-      return 'Check proxy settings and firewall configuration'
-    }
-
-    return 'Check network connectivity and firewall settings'
-  }
-}
-
 export class ConfigError extends BaseError {
   readonly code = 'CONFIG_ERROR'
 

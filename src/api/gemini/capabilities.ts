@@ -3,11 +3,7 @@ import type { InstanceConfig, NormalizedImage } from '../../types/image.js'
 import type { Result } from '../../types/result.js'
 import { Err, Ok } from '../../types/result.js'
 import { ConfigError, PublicImageError } from '../../utils/errors.js'
-import {
-  classifyImageStatus,
-  extractStatusCode,
-  UpstreamImageError,
-} from '../errorClassification.js'
+import { extractStatusCode, UpstreamImageError } from '../errorClassification.js'
 import type { ImageJobPreflight, ImageProvider, ModelCapabilities } from '../imageClient.js'
 
 const THINKING_LEVELS = ['minimal', 'medium', 'high'] as const
@@ -149,5 +145,3 @@ export const geminiImageProvider: ImageProvider = {
   },
   classifyError: classifyGeminiError,
 }
-
-export { classifyGeminiError, classifyImageStatus }

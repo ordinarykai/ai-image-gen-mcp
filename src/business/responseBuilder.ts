@@ -1,11 +1,7 @@
-import * as path from 'node:path'
-import { pathToFileURL } from 'node:url'
-import type { GeneratedImageResult } from '../api/imageClient.js'
 import { IMAGE_REQUEST_TIMEOUT_MS } from '../types/image.js'
-import type { McpToolResponse, ResourceContent } from '../types/mcp.js'
+import type { McpToolResponse } from '../types/mcp.js'
 import { BaseError, type PublicErrorCode, PublicImageError } from '../utils/errors.js'
 import { sanitizeText } from '../utils/logger.js'
-import { getMimeTypeFromExtension, SUPPORTED_MIME_TYPES } from '../utils/mimeUtils.js'
 
 const UNKNOWN_ERROR_CODE = 'UNKNOWN_ERROR'
 const DEFAULT_ERROR_SUGGESTION = 'Please try again or contact support if the problem persists'
@@ -216,14 +212,6 @@ function buildPublicDetails(error: BaseError): Record<string, unknown> | undefin
   return Object.keys(details).length > 0 ? details : undefined
 }
 
-function resolveMimeType(metadataMimeType: string, filePath: string): string {
-  if (metadataMimeType && SUPPORTED_MIME_TYPES.includes(metadataMimeType)) {
-    return metadataMimeType
-  }
-  const ext = path.extname(filePath).toLowerCase()
-  return getMimeTypeFromExtension(ext)
-}
-
 function convertErrorToStructured(
   error: Error,
   unknownFallback: UnknownErrorFallback
@@ -254,43 +242,6 @@ function convertErrorToStructured(
     code: unknownFallback.code,
     message: sanitizeText(error.message || 'An unknown error occurred'),
     suggestion: unknownFallback.suggestion,
-  }
-}
-
-export function buildSuccessResponse(
-  generationResult: GeneratedImageResult,
-  filePath: string,
-  report: Pick<ResourceContent['metadata'], 'processingTime' | 'contextMethod'>
-): McpToolResponse {
-  const mimeType = resolveMimeType(generationResult.metadata.mimeType, filePath)
-  const fileName = path.basename(filePath)
-
-  const resourceContent: ResourceContent = {
-    type: 'resource',
-    resource: {
-      uri: pathToFileURL(filePath).href,
-      name: fileName,
-      mimeType,
-    },
-    metadata: {
-      model: generationResult.metadata.model,
-      ...(generationResult.metadata.provider && {
-        provider: generationResult.metadata.provider,
-      }),
-      processingTime: report.processingTime,
-      contextMethod: report.contextMethod,
-      timestamp: generationResult.metadata.timestamp.toISOString(),
-    },
-  }
-
-  return {
-    content: [
-      {
-        type: 'text',
-        text: JSON.stringify(resourceContent),
-      },
-    ],
-    isError: false,
   }
 }
 

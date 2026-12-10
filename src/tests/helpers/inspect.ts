@@ -1,5 +1,3 @@
-import type { ImageClient } from '../../api/imageClient.js'
-
 /**
  * Runtime-checked readers for test assertions. Each throws a descriptive error
  * instead of asserting over a value, so a malformed subject fails the test at
@@ -9,11 +7,6 @@ import type { ImageClient } from '../../api/imageClient.js'
 /** Runtime check for a plain object, usable as a type guard in filters. */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-/** The value when it is a plain object, otherwise an empty object. */
-export function recordOrEmpty(value: unknown): Record<string, unknown> {
-  return isRecord(value) ? value : {}
 }
 
 export function expectRecord(value: unknown, what: string): Record<string, unknown> {
@@ -77,22 +70,4 @@ export function readPath(source: unknown, ...path: string[]): unknown {
     walked.push(key)
   }
   return current
-}
-
-/** Build an Error carrying a Node-style `code`, without asserting over it. */
-export function errorWithCode(message: string, code: string): Error & { code: string } {
-  return Object.assign(new Error(message), { code })
-}
-
-/**
- * View an image client the way an untyped upstream caller reaches it. Provider
- * clients guard against values their parameter types forbid, and this lets a
- * test exercise those guards without asserting over the client's own contract.
- */
-export interface UntypedImageClient {
-  generateImage(params: unknown): ReturnType<ImageClient['generateImage']>
-}
-
-export function asUntypedCaller(client: ImageClient): UntypedImageClient {
-  return client
 }

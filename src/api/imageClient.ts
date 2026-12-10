@@ -4,17 +4,10 @@ import type {
   LoadedImageReference,
   NormalizedImage,
   OutputPlan,
-  ReferenceImage,
 } from '../types/image.js'
-import type {
-  AspectRatio,
-  GenerateImageRequest,
-  ImageOutputFormat,
-  ImageQuality,
-  ImageSize,
-} from '../types/mcp.js'
+import type { GenerateImageRequest, ImageOutputFormat } from '../types/mcp.js'
 import type { Result } from '../types/result.js'
-import type { ConfigError, GeminiAPIError, ImageAPIError, NetworkError } from '../utils/errors.js'
+import type { ConfigError } from '../utils/errors.js'
 
 type ImageOperation = 'generate' | 'edit'
 
@@ -91,39 +84,4 @@ export interface ImageProviderBinding {
   readonly nativeVariables: readonly string[]
   preflight(input: ImageJobPreflight): Result<NativeImageParams, Error>
   execute(job: Omit<ResolvedImageJob, 'config' | 'capabilities'>): Promise<NormalizedImage>
-}
-
-export interface ImageGenerationMetadata {
-  model: string
-  prompt: string
-  mimeType: string
-  timestamp: Date
-  inputImageProvided: boolean
-  provider?: string
-  modelVersion?: string
-  responseId?: string
-  revisedPrompt?: string
-}
-
-export interface ImageApiParams {
-  prompt: string
-  signal?: AbortSignal
-  inputImages?: ReferenceImage[]
-  aspectRatio?: AspectRatio
-  imageSize?: ImageSize
-  useGoogleSearch?: boolean
-  transparentBackground?: boolean
-  preferredOutputFormat?: ImageOutputFormat
-  quality?: ImageQuality
-}
-
-export interface GeneratedImageResult {
-  imageData: Buffer
-  metadata: ImageGenerationMetadata
-}
-
-export interface ImageClient {
-  generateImage(
-    params: ImageApiParams
-  ): Promise<Result<GeneratedImageResult, GeminiAPIError | ImageAPIError | NetworkError>>
 }

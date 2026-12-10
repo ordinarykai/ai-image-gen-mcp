@@ -1,9 +1,9 @@
 import type { NormalizedImage } from '../../types/image.js'
 import { classifyImageStatus, UpstreamImageError } from '../errorClassification.js'
-import { interpretGeminiImageResponse } from '../geminiImageResponse.js'
 import type { ResolvedImageJob } from '../imageClient.js'
 import { createImageFetch, normalizeImage, readImageResponseJson } from '../imageTransport.js'
 import { assertInlineBudget, toBase64 } from '../inputImages.js'
+import { interpretGeminiImageResponse } from './geminiImageResponse.js'
 
 const THINKING_LEVEL: Readonly<Record<string, string>> = {
   minimal: 'MINIMAL',

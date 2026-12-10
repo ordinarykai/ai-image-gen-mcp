@@ -294,25 +294,6 @@ export async function readInputImage(inputPath: string): Promise<InputImage> {
   }
 }
 
-/** Read one validated reference path and preserve the metadata needed by its adapter. */
-export async function readBoundInputImage(
-  inputPath: string
-): Promise<import('../types/image.js').LoadedImageReference> {
-  const image = await readInputImage(inputPath)
-  const mimeType = detectCompleteImageMimeType(image.data)
-  if (!mimeType || image.mimeType !== mimeType) {
-    throw new InputValidationError(
-      'Reference image has an invalid or mismatched format.',
-      'Provide a complete PNG, JPEG, or WebP image with a matching extension.'
-    )
-  }
-  return {
-    data: image.data,
-    mimeType,
-    ...(mimeType === 'image/png' && { hasAlpha: pngHasAlphaChannel(image.data) }),
-  }
-}
-
 function validateReferencePath(inputPath: string): void {
   if (inputPath.includes('\0')) {
     throw new SecurityError('Null byte detected in file path')

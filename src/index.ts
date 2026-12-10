@@ -9,6 +9,5 @@ if (process.argv[2] === 'skills') {
   await import('./server-main.js')
 }
 
-export type { GeneratedImageResult } from './api/imageClient.js'
 export { createMCPServer, MCPServerImpl } from './server/mcpServer.js'
-export type { GenerateImageParams, MCPServerConfig } from './types/mcp.js'
+export type { MCPServerConfig } from './types/mcp.js'
