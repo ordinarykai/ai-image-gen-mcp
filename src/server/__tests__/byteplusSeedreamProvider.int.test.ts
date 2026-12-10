@@ -174,9 +174,9 @@ describe.each(PLATFORMS)('$id MCP loopback matrix', (platform) => {
     }
   }
 
-  function instance(): ReturnType<typeof createMCPServer> {
+  function instance(model: string = platform.model): ReturnType<typeof createMCPServer> {
     const registry = createProductionImageProviderRegistry()
-    return createMCPServer({}, registry.bind(instanceEnv()), registry)
+    return createMCPServer({}, registry.bind({ ...instanceEnv(), IMAGE_MODEL: model }), registry)
   }
 
   it.each([
@@ -251,6 +251,25 @@ describe.each(PLATFORMS)('$id MCP loopback matrix', (platform) => {
       const result = await server.callTool('generate_image', { prompt: 'test', [field]: true })
       expect(readPath(parseToolPayload(result), 'error', 'code')).toBe('INVALID_INPUT')
     }
+    expect(calls).toEqual([])
+  })
+
+  it('gives model-specific guidance for the retired quality field with zero requests', async () => {
+    const model = platform.id === 'gemini' ? 'gemini-2.5-flash-image' : platform.model
+    const result = await instance(model).callTool('generate_image', {
+      prompt: 'Draw a poster',
+      quality: 'high',
+    })
+    const guidance =
+      platform.id === 'openai'
+        ? 'Configure the native option in OPENAI_IMAGE_QUALITY and restart the MCP server.'
+        : 'Remove quality from the tool arguments. This model has no native image quality setting.'
+    expect(result.isError).toBe(true)
+    expect(readPath(parseToolPayload(result), 'error')).toMatchObject({
+      code: 'INVALID_INPUT',
+      suggestion: guidance,
+    })
+    expect(Buffer.byteLength(JSON.stringify(result), 'utf8')).toBeLessThanOrEqual(2048)
     expect(calls).toEqual([])
   })
 

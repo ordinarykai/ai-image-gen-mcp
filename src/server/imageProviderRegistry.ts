@@ -47,7 +47,7 @@ function createBinding(
   return {
     config,
     capabilities,
-    nativeVariables: Object.keys(platform.nativeVariables),
+    nativeVariables: platform.nativeVariables,
     preflight: (input) => platform.preflight(config, capabilities, input),
     async execute(job): Promise<NormalizedImage> {
       try {

@@ -108,7 +108,7 @@ export const openAIImageProvider: ImageProvider = {
     const validated = validateGenerateImageRequest(
       input.request,
       boundCapabilities,
-      Object.keys(this.nativeVariables)
+      this.nativeVariables
     )
     if (!validated.success) {
       return validated

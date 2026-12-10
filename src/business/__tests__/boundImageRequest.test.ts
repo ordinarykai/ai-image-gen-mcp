@@ -27,7 +27,7 @@ const capabilities: ModelCapabilities = {
   nativeOptions: {},
 }
 const validate = (request: unknown): ReturnType<typeof validateGenerateImageRequest> =>
-  validateGenerateImageRequest(request, capabilities, ['OPENAI_IMAGE_QUALITY'])
+  validateGenerateImageRequest(request, capabilities, {})
 
 describe('bound image request validation', () => {
   it('declares the union of supported options and limits reference count', () => {
@@ -73,9 +73,24 @@ describe('bound image request validation', () => {
   })
 
   it('names the bound native environment setting in the quality migration message', () => {
-    expect(validate({ prompt: 'test', quality: 'high' })).toMatchObject({
+    const result = validateGenerateImageRequest(
+      { prompt: 'test', quality: 'high' },
+      { ...capabilities, nativeOptions: { quality: { values: ['auto'] } } },
+      { OPENAI_IMAGE_QUALITY: 'quality' }
+    )
+    expect(result).toMatchObject({
       success: false,
       error: { code: 'INVALID_INPUT', suggestion: expect.stringContaining('OPENAI_IMAGE_QUALITY') },
+    })
+  })
+
+  it('omits the quality variable from migration guidance when the bound model lacks it', () => {
+    const result = validateGenerateImageRequest({ prompt: 'test', quality: 'high' }, capabilities, {
+      OPENAI_IMAGE_QUALITY: 'quality',
+    })
+    expect(result).toMatchObject({
+      success: false,
+      error: { code: 'INVALID_INPUT', suggestion: expect.stringContaining('Remove quality') },
     })
   })
 })

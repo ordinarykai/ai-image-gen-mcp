@@ -15,7 +15,7 @@
 | `outputFormat` | 可选 `png` 或 `jpeg`，受模型和操作能力约束。显式字段及 `fileName` 扩展名若同时给出则必须一致。省略时支持按文件名偏好选择，或者让平台按语义决定输出。 |
 | `useGoogleSearch` | 可选布尔值。仅在支持搜索的 Gemini 能力配置中列出。`true` 发起使用搜索的生图请求，默认省略搜索配置。 |
 
-输入 schema 使用 `additionalProperties: false`，服务端也严格校验未知字段。直接收到旧 `model` 或 `provider` 时指向 `IMAGE_MODEL`、`IMAGE_PROVIDER` 及重启流程。旧 `quality` 指向所选平台的原生环境变量。`purpose`、`category`、`blendImages`、`maintainCharacterConsistency`、`useWorldKnowledge` 指向 `prompt` 中的等价表达。这些错误在开始读文件和访问上游前返回。上游支持但超出本地文件或请求预算时也返回可执行提示。
+输入 schema 使用 `additionalProperties: false`，服务端也严格校验未知字段。直接收到旧 `model` 或 `provider` 时指向 `IMAGE_MODEL`、`IMAGE_PROVIDER` 及重启流程。旧 `quality` 在绑定模型支持原生质量时指向对应环境变量，否则提示删除该字段。`purpose`、`category`、`blendImages`、`maintainCharacterConsistency`、`useWorldKnowledge` 指向 `prompt` 中的等价表达。这些错误在开始读文件和访问上游前返回。上游支持但超出本地文件或请求预算时也返回可执行提示。
 
 ## 成功结果
 

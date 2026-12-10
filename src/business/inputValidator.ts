@@ -1,6 +1,6 @@
 import { extname, isAbsolute } from 'node:path'
 import type { ListToolsResult } from '@modelcontextprotocol/sdk/types.js'
-import type { ModelCapabilities } from '../api/imageClient.js'
+import type { ImageProvider, ModelCapabilities } from '../api/imageClient.js'
 import type { GenerateImageRequest } from '../types/mcp.js'
 import type { Result } from '../types/result.js'
 import { Err, Ok } from '../types/result.js'
@@ -138,15 +138,24 @@ export function createGenerateImageSchema(capabilities: ModelCapabilities): Gene
   }
 }
 
-function rejectUnlistedField(field: string, nativeVariables: readonly string[]): PublicImageError {
+function rejectUnlistedField(
+  field: string,
+  capabilities: ModelCapabilities,
+  nativeVariables: ImageProvider['nativeVariables']
+): PublicImageError {
   if (field === 'quality') {
-    const setting = nativeVariables.length
-      ? nativeVariables.join(' or ')
-      : 'the selected provider settings'
+    const hasQuality = Object.entries(capabilities.nativeOptions).some(
+      ([key, option]) => key === 'quality' && option.values.length > 0
+    )
+    const setting = hasQuality
+      ? Object.entries(nativeVariables).find(([, option]) => option === 'quality')?.[0]
+      : undefined
     return new PublicImageError(
       'INVALID_INPUT',
       'The quality tool argument has been retired.',
-      `Configure the native option in ${setting} and restart the MCP server.`
+      setting
+        ? `Configure the native option in ${setting} and restart the MCP server.`
+        : 'Remove quality from the tool arguments. This model has no native image quality setting.'
     )
   }
   const migration = FIELD_MIGRATIONS.get(field)
@@ -224,7 +233,7 @@ function validateOperationOptions(
 function validateBoundFields(
   input: Record<string, unknown>,
   capabilities: ModelCapabilities,
-  nativeVariables: readonly string[]
+  nativeVariables: ImageProvider['nativeVariables']
 ): void {
   const { properties = {} } = createGenerateImageSchema(capabilities)
   for (const [field, value] of Object.entries(input)) {
@@ -243,7 +252,7 @@ function validateBoundFields(
           'Omit this option.'
         )
       }
-      throw rejectUnlistedField(field, nativeVariables)
+      throw rejectUnlistedField(field, capabilities, nativeVariables)
     }
     const rule = properties[field]
     const type = rule && 'type' in rule ? rule.type : undefined
@@ -263,7 +272,7 @@ function validateBoundFields(
 function readBoundRequest(
   input: unknown,
   capabilities: ModelCapabilities,
-  nativeVariables: readonly string[]
+  nativeVariables: ImageProvider['nativeVariables']
 ): ValidatedImageRequest {
   if (!isPlainObject(input)) {
     throw new PublicImageError(
@@ -323,7 +332,7 @@ function readBoundRequest(
 export function validateGenerateImageRequest(
   input: unknown,
   capabilities: ModelCapabilities,
-  nativeVariables: readonly string[]
+  nativeVariables: ImageProvider['nativeVariables']
 ): Result<ValidatedImageRequest, PublicImageError> {
   try {
     return Ok(readBoundRequest(input, capabilities, nativeVariables))

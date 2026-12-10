@@ -68,6 +68,7 @@ export interface ImageProvider {
   readonly defaultBaseUrl: string
   readonly models: ReadonlyMap<string, ModelCapabilities>
   readonly modelProfiles?: ReadonlyMap<string, string>
+  /** Maps environment variables to model-native option keys, including `quality` when supported. */
   readonly nativeVariables: Readonly<Record<string, string>>
   validateConfig(config: InstanceConfig): Result<void, ConfigError>
   preflight(
@@ -82,7 +83,7 @@ export interface ImageProvider {
 export interface ImageProviderBinding {
   readonly config: InstanceConfig
   readonly capabilities: ModelCapabilities
-  readonly nativeVariables: readonly string[]
+  readonly nativeVariables: ImageProvider['nativeVariables']
   preflight(input: ImageJobPreflight): Result<NativeImageParams, Error>
   execute(job: Omit<ResolvedImageJob, 'config' | 'capabilities'>): Promise<NormalizedImage>
 }
