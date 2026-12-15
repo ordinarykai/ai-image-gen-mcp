@@ -2,6 +2,8 @@
 
 简体中文 | [English](README.en.md) · [MIT](LICENSE)
 
+本项目基于 [shinpr/mcp-image](https://github.com/shinpr/mcp-image)（MIT）继续开发。
+
 通过 Codex、Cursor、Claude Code 或其他 MCP 客户端生成和编辑图片。服务仅负责透传调用者准备好的提示词、调用上游生成或编辑图片，并将结果保存到本地，向客户端返回文件 URI。
 
 服务不内置提示词改写或扩写逻辑。提示词优化方面，服务仅透传 Seedream 的原生优化参数。
@@ -206,8 +208,8 @@ npm pack --dry-run
 ```sh
 git switch main
 git pull --ff-only origin main
-git tag -a v0.23.2 -m "release: v0.23.2"
-git push origin v0.23.2
+git tag -a v0.23.3 -m "release: v0.23.3"
+git push origin v0.23.3
 ```
 
 推送 tag 会触发两个工作流。`.github/workflows/publish.yml` 校验 tag 与 `package.json` 版本一致、tag 提交属于 `origin/main`，并强制校验 `server.json` 两处版本与 `package.json` 一致，然后安装依赖、运行 `pnpm run check:all`、检查包内容，并通过 npm Trusted Publishing（OIDC）带 provenance 发布。`.github/workflows/publish-mcp.yml` 等待 npm 版本可见，校验 `server.json` 后使用 GitHub OIDC 将元数据发布到官方 MCP Registry。整个过程不需要 `NPM_TOKEN` 或 Registry token。在 npmjs.com 为 `ordinarykai/ai-image-gen-mcp` 和 `publish.yml` 配置可信发布者，环境名留空。同一版本只能发布一次。
