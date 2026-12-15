@@ -1,5 +1,7 @@
 # ai-image-gen-mcp
 
+简体中文 | [English](README.en.md) · [MIT](LICENSE)
+
 通过 Codex、Cursor、Claude Code 或其他 MCP 客户端生成和编辑图片。服务仅负责透传调用者准备好的提示词、调用上游生成或编辑图片，并将结果保存到本地，向客户端返回文件 URI。
 
 服务不内置提示词改写或扩写逻辑。提示词优化方面，服务仅透传 Seedream 的原生优化参数。
@@ -178,7 +180,7 @@ IMAGE_API_KEY=你的网关密钥
 
 ## 开发与发布
 
-修改源码时，克隆仓库并使用 pnpm 11.24.0 构建。
+修改源码时，克隆仓库并使用 pnpm 11.24.0 构建。在仓库目录内运行 pnpm 时，会根据 `packageManager` 自动切换到该版本。
 
 ```sh
 git clone https://github.com/ordinarykai/ai-image-gen-mcp.git
@@ -189,14 +191,24 @@ pnpm run check:all
 
 `pnpm run check:all` 依次检查格式和静态规则、未使用代码和依赖、构建与测试。构建产物为 `dist/index.js`，可在仓库根目录运行 `node dist/index.js`。
 
-维护者发布新版本时，同步更新 `package.json` 和 `server.json` 中的版本，再在干净的检出目录中检查并发布。
+发布改动从最新的 `main` 新建功能或修复分支完成。维护者在分支中同步更新 `package.json` 与 `server.json` 的版本（`server.json` 顶层 `version` 与 `packages[0].version` 都要更新），在本地运行检查：
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm run check:all
 npm pack --dry-run
-npm publish --access public
 ```
+
+分支合并到 `main` 后，在 `main` 的最终提交上创建与 `package.json` 版本一致的带注释 tag 并推送：
+
+```sh
+git switch main
+git pull --ff-only origin main
+git tag -a v0.23.1 -m "release: v0.23.1"
+git push origin v0.23.1
+```
+
+推送 tag 会触发 `.github/workflows/publish.yml`。工作流会校验 tag 与 `package.json` 版本一致、tag 提交属于 `origin/main`，并强制校验 `server.json` 两处版本与 `package.json` 一致，然后安装依赖、运行 `pnpm run check:all`、检查包内容，并通过 npm Trusted Publishing（OIDC）带 provenance 发布，无需 `NPM_TOKEN`。在 npmjs.com 为 `ordinarykai/ai-image-gen-mcp` 和 `publish.yml` 配置可信发布者，环境名留空。同一版本只能发布一次。
 
 ## 许可证
 
