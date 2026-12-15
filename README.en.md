@@ -6,6 +6,8 @@ Generate and edit images from Codex, Cursor, Claude Code or any other MCP client
 
 The server does not rewrite or expand prompts. For prompt optimization it only passes through Seedream's native optimization parameter.
 
+Published in the official MCP Registry as `io.github.ordinarykai/ai-image-gen-mcp`, so clients that support registry discovery can find it there. You can still configure it manually as shown below.
+
 ## Features
 
 - Text-to-image generation and editing with ordered reference images, delivering one image per call.
@@ -204,11 +206,11 @@ After the branch is merged into `main`, create an annotated tag matching `packag
 ```sh
 git switch main
 git pull --ff-only origin main
-git tag -a v0.23.1 -m "release: v0.23.1"
-git push origin v0.23.1
+git tag -a v0.23.2 -m "release: v0.23.2"
+git push origin v0.23.2
 ```
 
-The tag push runs `.github/workflows/publish.yml`. The workflow verifies that the tag matches `package.json`, that the tagged commit belongs to `origin/main`, and that both versions in `server.json` match `package.json`; it then installs dependencies, runs `pnpm run check:all`, checks the package contents, and publishes with npm Trusted Publishing (OIDC) and provenance. No `NPM_TOKEN` is needed. Configure the trusted publisher on npmjs.com for `ordinarykai/ai-image-gen-mcp` and `publish.yml` with no environment name. Each version can only be published once.
+The tag push runs two workflows. `.github/workflows/publish.yml` verifies that the tag matches `package.json`, that the tagged commit belongs to `origin/main`, and that both versions in `server.json` match `package.json`; it then installs dependencies, runs `pnpm run check:all`, checks the package contents, and publishes to npm with Trusted Publishing (OIDC) and provenance. `.github/workflows/publish-mcp.yml` waits for the npm version, validates `server.json` and publishes the metadata to the official MCP Registry using GitHub OIDC. No `NPM_TOKEN` or Registry token is needed. Configure the npm trusted publisher on npmjs.com for `ordinarykai/ai-image-gen-mcp` and `publish.yml` with no environment name. Each version can only be published once.
 
 ## License
 

@@ -6,6 +6,8 @@
 
 服务不内置提示词改写或扩写逻辑。提示词优化方面，服务仅透传 Seedream 的原生优化参数。
 
+已发布到官方 MCP Registry，名称为 `io.github.ordinarykai/ai-image-gen-mcp`，支持 Registry 发现的客户端可以直接搜索到；也可以按下方配置手动添加。
+
 ## 功能
 
 - 文生图与有序参考图编辑，一次交付一张图片。
@@ -204,11 +206,11 @@ npm pack --dry-run
 ```sh
 git switch main
 git pull --ff-only origin main
-git tag -a v0.23.1 -m "release: v0.23.1"
-git push origin v0.23.1
+git tag -a v0.23.2 -m "release: v0.23.2"
+git push origin v0.23.2
 ```
 
-推送 tag 会触发 `.github/workflows/publish.yml`。工作流会校验 tag 与 `package.json` 版本一致、tag 提交属于 `origin/main`，并强制校验 `server.json` 两处版本与 `package.json` 一致，然后安装依赖、运行 `pnpm run check:all`、检查包内容，并通过 npm Trusted Publishing（OIDC）带 provenance 发布，无需 `NPM_TOKEN`。在 npmjs.com 为 `ordinarykai/ai-image-gen-mcp` 和 `publish.yml` 配置可信发布者，环境名留空。同一版本只能发布一次。
+推送 tag 会触发两个工作流。`.github/workflows/publish.yml` 校验 tag 与 `package.json` 版本一致、tag 提交属于 `origin/main`，并强制校验 `server.json` 两处版本与 `package.json` 一致，然后安装依赖、运行 `pnpm run check:all`、检查包内容，并通过 npm Trusted Publishing（OIDC）带 provenance 发布。`.github/workflows/publish-mcp.yml` 等待 npm 版本可见，校验 `server.json` 后使用 GitHub OIDC 将元数据发布到官方 MCP Registry。整个过程不需要 `NPM_TOKEN` 或 Registry token。在 npmjs.com 为 `ordinarykai/ai-image-gen-mcp` 和 `publish.yml` 配置可信发布者，环境名留空。同一版本只能发布一次。
 
 ## 许可证
 

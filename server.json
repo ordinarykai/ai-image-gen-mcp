@@ -1,20 +1,20 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.ordinarykai/ai-image-gen-mcp",
-  "description": "AI image generation and editing with a startup-bound platform, explicit model, native options, and local file delivery",
+  "description": "Generate and edit images with OpenAI, Gemini or Seedream using one explicit model per process.",
   "vendor": "Shinsuke Kagawa",
   "license": "MIT",
   "repository": {
     "url": "https://github.com/ordinarykai/ai-image-gen-mcp",
     "source": "github"
   },
-  "version": "0.23.1",
+  "version": "0.23.2",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "ai-image-gen-mcp",
-      "version": "0.23.1",
+      "version": "0.23.2",
       "transport": {
         "type": "stdio"
       },
