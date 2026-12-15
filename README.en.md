@@ -2,6 +2,8 @@
 
 [简体中文](README.md) | English · [MIT](LICENSE)
 
+This project is based on [shinpr/mcp-image](https://github.com/shinpr/mcp-image) (MIT).
+
 Generate and edit images from Codex, Cursor, Claude Code or any other MCP client. The server only forwards the prompt prepared by the caller, calls the upstream image generation or editing API, saves the result locally and returns a file URI to the client.
 
 The server does not rewrite or expand prompts. For prompt optimization it only passes through Seedream's native optimization parameter.
@@ -206,8 +208,8 @@ After the branch is merged into `main`, create an annotated tag matching `packag
 ```sh
 git switch main
 git pull --ff-only origin main
-git tag -a v0.23.2 -m "release: v0.23.2"
-git push origin v0.23.2
+git tag -a v0.23.3 -m "release: v0.23.3"
+git push origin v0.23.3
 ```
 
 The tag push runs two workflows. `.github/workflows/publish.yml` verifies that the tag matches `package.json`, that the tagged commit belongs to `origin/main`, and that both versions in `server.json` match `package.json`; it then installs dependencies, runs `pnpm run check:all`, checks the package contents, and publishes to npm with Trusted Publishing (OIDC) and provenance. `.github/workflows/publish-mcp.yml` waits for the npm version, validates `server.json` and publishes the metadata to the official MCP Registry using GitHub OIDC. No `NPM_TOKEN` or Registry token is needed. Configure the npm trusted publisher on npmjs.com for `ordinarykai/ai-image-gen-mcp` and `publish.yml` with no environment name. Each version can only be published once.
